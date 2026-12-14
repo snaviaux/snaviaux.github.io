@@ -1,89 +1,56 @@
-// Serve the checkout under its canonical origin so the tracker sees its allowed domain.
-// Only the opt-in asset checks allow external GETs. All writes are intercepted.
 const assert = require("node:assert/strict");
-const { test, before, after } = require("node:test");
-const { join } = require("node:path");
-const playwright = require("playwright");
+const { test } = require("node:test");
+const { open, inView, origin, cors, tracker } = require("./browser.cjs");
 
-const origin = "https://www.stevennaviaux.com";
-const external = process.env.CHECK_ASSETS === "1";
-const cors = { "Access-Control-Allow-Origin": "*" };
-let browser;
-before(async () => { browser = await playwright[process.env.BROWSER || "chromium"].launch(); });
-after(async () => { await browser?.close(); });
-
-async function open(t, path, width, height, options = {}) {
-  const page = await browser.newPage({
-    viewport: { width, height }, reducedMotion: "reduce", ...options,
-  });
-  page.setDefaultTimeout(6000);
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  t.after(async () => {
-    await page.close();
-    assert.deepEqual(errors, []);
-  });
-  await page.route("**/*", (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (req.method() !== "GET") return route.abort();
-    if (url.origin === origin) {
-      const file = url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
-      return route.fulfill({ path: join(__dirname, "..", file) });
-    }
-    if (external && (url.href === "https://umami.naviauxlab.com/script.js" ||
-        ["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname))) return route.continue();
-    return route.abort();
-  });
-  await page.route("https://umami.naviauxlab.com/api/**", (route) =>
-    route.fulfill({ json: {}, headers: cors }));
-  await page.goto(origin + path);
-  await page.evaluate(() => document.fonts.ready);
-  return page;
-}
-
-async function inView(page, selector) {
-  await page.waitForFunction((s) => {
-    const box = document.querySelector(s)?.getBoundingClientRect();
-    return box?.height && box.top >= document.querySelector("header.site").getBoundingClientRect().bottom &&
-      box.bottom <= innerHeight + 1;
-  }, selector).catch(async (error) => {
-    const state = await page.evaluate((s) => ({
-      selector: s,
-      url: location.href,
-      focus: document.activeElement.id || document.activeElement.tagName,
-      activeBuild: document.body.dataset.activeBuild,
-      scroll: window.scrollY,
-      heading: document.querySelector("#selected-build-title")?.getBoundingClientRect().top,
-      top: document.querySelector(s)?.getBoundingClientRect().top,
-    }), selector);
-    throw new Error(JSON.stringify(state), { cause: error });
-  });
-}
-
-test("Contact stays clickable across the progress rail and both indicators agree", async (t) => {
+test("#1 Contact stays clickable across the progress rail and on touch screens", async (t) => {
   const p = await open(t, "/", 1280, 900);
-  const button = p.locator(".hero-copy a").first();
+  const button = p.locator('.hero-copy a[href="#contact"]');
   await button.click();
   assert.equal(new URL(p.url()).hash, "#contact");
+  await inView(p, "#contact h2");
   await p.evaluate(() => scrollTo(0, 130));
   await button.click({ position: { x: 26, y: 18 } });
   await inView(p, "#contact h2");
-  await p.evaluate(() => scrollTo(0, document.querySelector("#lab").offsetTop - 320));
+
+  const mobile = await open(t, "/", 390, 844, { hasTouch: true });
+  await mobile.locator('.hero-copy a[href="#contact"]').tap();
+  await mobile.waitForURL("**/#contact");
+  await inView(mobile, "#contact h2");
+});
+
+test("#16 The header and progress rail track the same section", async (t) => {
+  const p = await open(t, "/", 1280, 900);
+  for (const id of ["top", "signal", "lab", "patterns", "footprint", "writing", "contact"]) {
+    await p.locator("#" + id).evaluate((el) => scrollTo(0, el.offsetTop));
+    await p.waitForSelector(`.spine-node.active[href="#${id}"]`);
+    const expected = ["top", "footprint"].includes(id) ? [] : ["#" + id];
+    assert.deepEqual(await p.locator("nav.links [aria-current]").evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href"))), expected);
+  }
+  // Lab is already visible, but the current section is still Signal.
+  await p.locator("#lab").evaluate((el) => scrollTo(0, el.offsetTop - 320));
   await p.waitForSelector('header.site a[href="#signal"][aria-current]');
   assert.equal(await p.locator(".spine-node.active").getAttribute("href"), "#signal");
 });
 
-test("Lab reveals even when the grid is taller than eight screens", async (t) => {
-  const p = await open(t, "/#lab", 640, 260, { reducedMotion: "no-preference", hasTouch: true });
-  await p.locator("#lab .grid2").evaluate((e) => e.scrollIntoView({ behavior: "instant" }));
-  await p.waitForFunction(() => {
-    const cards = [...document.querySelectorAll("#lab .card")];
-    return cards.length === 4 && cards.every((el) => getComputedStyle(el).opacity === "1");
-  });
+test("#2 Lab reveals even when the grid is taller than eight screens", async (t) => {
+  for (const height of [260, 360]) {
+    const p = await open(t, "/#lab", 640, height, { reducedMotion: "no-preference", hasTouch: true });
+    await p.locator("#lab .grid2").evaluate((e) => e.scrollIntoView({ behavior: "instant" }));
+    await p.waitForFunction(() => {
+      const cards = [...document.querySelectorAll("#lab .card")];
+      return cards.length === 4 && cards.every((el) => getComputedStyle(el).opacity === "1");
+    });
+  }
 });
 
-test("Screenshots keep their natural proportions and map descriptions stay readable", async (t) => {
+// A breakpoint can transition padding and font sizes after the resize event.
+async function resize(page, width, height) {
+  await page.setViewportSize({ width, height });
+  await page.waitForFunction(() => !document.getAnimations().some((a) => a instanceof CSSTransition));
+}
+
+test("#5, #17 Screenshots keep their natural proportions and map descriptions stay readable", async (t) => {
   const p = await open(t, "/", 1440, 900);
   for (const path of ["/", "/builds/?full=1"]) {
     if (path !== "/") await p.goto(origin + path);
@@ -94,32 +61,55 @@ test("Screenshots keep their natural proportions and map descriptions stay reada
       return img.decode();
     })));
     for (const width of [1440, 768, 390, 320]) {
-      await p.setViewportSize({ width, height: 844 });
+      await resize(p, width, 844);
       assert.ok(await shots.evaluateAll((imgs) => imgs.every((img) =>
+        img.clientWidth > 0 &&
         Math.abs(img.clientHeight - img.clientWidth * img.naturalHeight / img.naturalWidth) <= 1)));
       assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (path === "/") {
         assert.equal(await p.locator(".map-regions dd:visible").count(), 4);
-        assert.ok(await p.locator(".map-regions dd").evaluateAll((els) =>
-          els.every((el) => parseFloat(getComputedStyle(el).fontSize) >= 13)));
+        assert.ok(await p.locator(".map-regions dd").evaluateAll((els, min) =>
+          els.every((el) => parseFloat(getComputedStyle(el).fontSize) >= min), width < 1181 ? 14 : 13));
       }
     }
   }
 });
 
-test("Mobile links open the selected article, survive rotation and keep skip navigation independent", async (t) => {
+function watchBuildRequests(page) {
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/partials/builds/")) requests.push(request.url());
+  });
+  return requests;
+}
+
+for (const [slug, reducedMotion = "reduce"] of [
+  ["talos"], ["openclaw"], ["life-hub"], ["brain"], ["openclaw", "no-preference"],
+]) {
+  test(`#3, #8 Mobile link to ${slug} preserves the article and focus across rotation (${reducedMotion})`, async (t) => {
+    const p = await open(t, "/builds/#" + slug, 390, 844, { hasTouch: true, reducedMotion });
+    const heading = `[data-selected-build="${slug}"] h2`;
+    // Talos starts as a native fragment. Only swapped articles move keyboard focus.
+    await inView(p, slug === "talos" ? heading : heading + ":focus");
+    assert.equal(await p.locator(".build-detail h2:visible").count(), 1);
+    const requests = watchBuildRequests(p);
+    await resize(p, 844, 390);
+    await inView(p, slug === "talos" ? "#selected-build-title:focus" : `#${slug} h2:focus`);
+    assert.equal(new URL(p.url()).hash, "#" + slug);
+    assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
+    assert.equal(await p.locator("#build-detail").getAttribute("data-build"), "talos");
+    assert.deepEqual(requests, [], "Desktop archive should restore from the original document");
+    await resize(p, 390, 844);
+    await inView(p, heading + ":focus");
+    assert.equal(new URL(p.url()).hash, "#" + slug);
+    assert.equal(await p.locator(".build-detail h2:visible").count(), 1);
+  });
+}
+
+test("#15 Skip navigation preserves the selected article", async (t) => {
   const p = await open(t, "/builds/#brain", 390, 844, { hasTouch: true });
   await inView(p, '[data-selected-build="brain"] h2:focus');
-  await p.setViewportSize({ width: 844, height: 390 });
-  await inView(p, "#brain h2");
-  assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
-  assert.equal(await p.locator("#build-detail").getAttribute("data-build"), "talos");
-  await p.setViewportSize({ width: 390, height: 844 });
-  await inView(p, '[data-selected-build="brain"] h2:focus');
-  const selections = [];
-  p.on("request", (request) => {
-    if (request.url().includes("/partials/builds/")) selections.push(request.url());
-  });
+  const selections = watchBuildRequests(p);
   await p.locator(".skip-link").press("Enter");
   await p.waitForURL("**/#main");
   await inView(p, "#builds-title");
@@ -137,41 +127,58 @@ test("A failed mobile build still opens the selected static article", async (t) 
   await inView(p, "#life-hub h2");
 });
 
-test("Talos title clears the tablet header", async (t) => {
+test("#10 Talos title clears the tablet header", async (t) => {
   const p = await open(t, "/builds/", 768, 1024);
   await p.locator('nav.links a[href="#talos"]').click();
   await inView(p, "#selected-build-title");
 });
 
-test("Leaving the menu reveals the focused build, and narrow navigation fits", async (t) => {
+test("#9 Escape restores toggle focus and Tab closes the menu before opening a build", async (t) => {
   const p = await open(t, "/builds/", 390, 844);
-  await p.locator("#mobile-nav-toggle").press("Enter");
+  const toggle = p.locator("#mobile-nav-toggle");
+  await toggle.press("Enter");
   await p.waitForSelector("#mobile-nav-panel");
-  await p.locator(".build-index a").first().focus();
+  await p.locator("#mobile-nav-panel a").first().press("Escape");
+  await p.waitForSelector("#mobile-nav-panel", { state: "detached" });
+  // HTMX binds the new toggle's click handler as the closing swap settles.
+  await p.waitForSelector("#mobile-nav-slot:not(.htmx-added) #mobile-nav-toggle:focus");
+  await toggle.press("Enter");
+  // On macOS, WebKit uses Option+Tab to include links in keyboard navigation.
+  const tabLinks = process.platform === "darwin" && process.env.BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+  await p.locator("#mobile-nav-panel a").last().press(tabLinks);
   await p.waitForSelector("#mobile-nav-panel", { state: "hidden" });
+  await p.waitForSelector('.build-index a[href="#talos"]:focus');
   await p.keyboard.press("Enter");
   await inView(p, "#selected-build-title:focus");
-  await p.setViewportSize({ width: 320, height: 568 });
-  await p.goto(origin + "/#patterns");
-  await p.waitForFunction(() => document.querySelector("[data-nav-current]").textContent === "Failure modes");
-  await p.locator("#mobile-nav-toggle").click();
-  await p.waitForSelector("#mobile-nav-panel");
-  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
 });
 
-test("No-script metrics, working fallbacks and accurate CI result", async (t) => {
-  const p = await open(t, "/", 390, 844, { javaScriptEnabled: false });
-  assert.deepEqual(await p.locator(".stat b").allTextContents(), ["9+", "99.9%", "3,000+", "19", "3", "300+"]);
-  assert.equal(await p.locator("#chaosBtn:visible, .hint:visible").count(), 0);
-  assert.doesNotMatch(await p.locator("body").innerText(), /calculating|--:--/);
-  assert.match(await p.locator('a[href*="shipping-fast"] strong').innerText(), /10-Minute CI Run to 7 Minutes/);
-  await p.goto(origin + "/builds/#talos");
-  await inView(p, "#selected-build-title");
-  assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
+test("#11 Narrow navigation fits and the last link remains reachable in landscape", async (t) => {
+  const p = await open(t, "/#patterns", 320, 568, { hasTouch: true });
+  await p.waitForFunction(() => document.querySelector("[data-nav-current]").textContent === "Failure modes");
+  await p.locator("#mobile-nav-toggle").tap();
+  await p.waitForSelector("#mobile-nav-panel");
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  assert.ok(await p.locator("#mobile-nav-toggle").evaluate((el) => el.getBoundingClientRect().right <= innerWidth));
+  await resize(p, 568, 260);
+  await p.locator('#mobile-nav-panel a[href="#contact"]').tap();
+  await p.waitForURL("**/#contact");
+  await p.waitForSelector("#mobile-nav-panel", { state: "hidden" });
+  await p.waitForSelector("#contact h2:focus");
 });
 
 for (const width of [390, 1440]) {
-  test("Contact validates, preserves new edits and shows feedback at " + width + "px", async (t) => {
+  test(`#12, #18 No-script metrics, working fallbacks and accurate CI result at ${width}px`, async (t) => {
+    const p = await open(t, "/", width, 844, { javaScriptEnabled: false });
+    assert.deepEqual(await p.locator(".stat b:visible").allTextContents(), ["9+", "99.9%", "3,000+", "19", "3", "300+"]);
+    assert.equal(await p.locator("#chaosBtn:visible, .hint:visible").count(), 0);
+    assert.doesNotMatch(await p.locator("body").innerText(), /calculating|--:--/);
+    assert.match(await p.locator('a[href*="shipping-fast"] strong:visible').innerText(), /10-Minute CI Run to 7 Minutes/);
+    await p.goto(origin + "/builds/#talos");
+    await inView(p, "#selected-build-title");
+    assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
+  });
+
+  test(`#6, #7, #13, #14 Contact validates, preserves edits and shows feedback at ${width}px`, async (t) => {
     const p = await open(t, "/#contact", width, 844);
     const message = p.locator("textarea");
     const name = p.locator("input[name=name]");
@@ -182,6 +189,7 @@ for (const width of [390, 1440]) {
     await p.route("https://formspree.io/**", async (route) => {
       requests.push(route.request().postData());
       await pending;
+      if (requests.length === 3) return route.abort("failed");
       await route.fulfill({ status: requests.length === 2 ? 422 : 200, json: {}, headers: cors });
     });
     await name.fill("   ");
@@ -189,39 +197,70 @@ for (const width of [390, 1440]) {
     await p.locator("select").selectOption({ index: 1 });
     await message.fill("   ");
     await send.click();
-    assert.ok(await name.evaluate((el) => !el.validity.valid));
+    assert.ok(await name.evaluate((el) => el.matches(":invalid:focus")));
     await name.fill("QA");
     await send.click();
-    assert.ok(await message.evaluate((el) => !el.validity.valid));
+    assert.ok(await message.evaluate((el) => el.matches(":invalid:focus")));
     assert.equal(requests.length, 0);
     await message.fill("Original");
     await send.click();
     await p.waitForSelector('[data-state="sending"]');
+    assert.ok(await send.isDisabled());
+    await name.press("Enter");
     await message.fill("Correction");
     release();
     await p.waitForSelector('[data-state="success"]');
+    assert.equal(requests.length, 1);
     assert.match(requests[0], /Original/);
     assert.doesNotMatch(requests[0], /Correction/);
     assert.equal(await message.inputValue(), "Correction");
     assert.match(await p.locator(".form-status").innerText(), /unsent/);
-    await message.fill("Retry");
-    assert.equal(await p.locator(".form-status").innerText(), "");
-    await send.evaluate((el) => scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 8));
-    await send.click();
-    await inView(p, '[data-state="error"]');
-    assert.equal(await message.inputValue(), "Retry");
+    for (const draft of ["HTTP error", "Network error"]) {
+      await message.fill(draft);
+      assert.equal(await p.locator(".form-status").innerText(), "");
+      await send.evaluate((el) => scrollBy(0, el.getBoundingClientRect().bottom - innerHeight + 8));
+      await send.click();
+      await inView(p, '[data-state="error"]');
+      assert.equal(await message.inputValue(), draft);
+    }
     await send.click();
     await inView(p, '[data-state="success"]');
+    assert.equal(requests.length, 4);
     assert.equal(await message.inputValue(), "");
     await message.fill("New draft");
     assert.equal(await p.locator(".form-status").innerText(), "");
   });
 }
 
-test("Browser accepts the live Umami script on all three local documents", { skip: !external }, async (t) => {
+// CI must never silently fall back to the offline suite.
+test("#4 Umami accepts the pinned script, strips queries and hashes, and sends the right events", {
+  skip: !process.env.CI && process.env.CHECK_ASSETS !== "1",
+}, async (t) => {
+  assert.equal(process.env.CHECK_ASSETS, "1", "Set CHECK_ASSETS=1 in CI");
   const p = await open(t, "/", 1440, 900);
-  for (const path of ["/", "/builds/", "/404.html"]) {
-    if (path !== "/") await p.goto(origin + path);
-    assert.equal(await p.evaluate(() => typeof window.umami?.track), "function", path);
+  async function capture(action, path, name) {
+    const [request] = await Promise.all([
+      p.waitForRequest((r) => r.url() === tracker + "/api/send" && r.method() === "POST"),
+      action(),
+    ]);
+    const { payload } = request.postDataJSON();
+    assert.equal(payload.website, "bd5ea328-8098-4c85-b3f9-f597d5456130");
+    assert.equal(payload.url, origin + path);
+    assert.equal(payload.name, name);
+    assert.doesNotMatch(request.postData(), /private-query|private-hash/);
+    return payload.data;
   }
+  for (const path of ["/builds/", "/404.html", "/"]) {
+    await capture(() => p.goto(origin + path + "?private-query#private-hash"), path);
+    const script = p.locator('script[data-website-id]');
+    assert.match(await script.getAttribute("integrity"), /^sha384-[A-Za-z0-9+/]{64}$/, path);
+    assert.equal(await script.getAttribute("crossorigin"), "anonymous", path);
+    assert.equal(await p.evaluate(() => typeof window.umami?.track), "function", path);
+    if (path === "/builds/") {
+      const data = await capture(() => p.locator('.build-index a[href="#life-hub"]').click(), path, "build-select");
+      assert.equal(data.build, "life-hub");
+    }
+  }
+  const data = await capture(() => p.locator('.hero-copy a[href="#contact"]').click(), "/", "contact-open");
+  assert.equal(data.location, "home-hero");
 });

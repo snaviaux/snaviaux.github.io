@@ -222,7 +222,8 @@
       }
       @media (prefers-reduced-motion: reduce) {
         html { scroll-behavior: auto; }
-        *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+        /* Even a sub-frame layout transition can move the selected heading after a rotation. */
+        *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0s !important; }
         .reveal { opacity: 1 !important; transform: none !important; }
       }
     </style>
