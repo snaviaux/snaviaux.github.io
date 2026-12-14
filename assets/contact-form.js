@@ -3,6 +3,7 @@
   if (!form) return;
 
   const status = form.querySelector("[data-form-status]");
+  const button = form.querySelector("button[type='submit']");
   const endpoint = form.dataset.endpoint || form.action || "";
   const isConfigured = endpoint && !endpoint.includes("REPLACE_WITH_FORM_ID");
   const projectTypeKeys = {
@@ -24,28 +25,45 @@
     }
   };
 
-  const markStarted = (event) => {
-    if (hasStarted || event?.target?.closest(".honeypot")) return;
+  const markStarted = () => {
+    if (hasStarted) return;
     hasStarted = true;
     track("contact-form-start");
   };
 
-  const setStatus = (message, state) => {
+  const setStatus = (message, state, reveal = true) => {
     if (!status) return;
     status.textContent = message;
     status.dataset.state = state;
+    if (reveal) status.scrollIntoView({ block: "nearest", behavior: "instant" });
   };
 
   if (!isConfigured) {
-    setStatus("The form is temporarily offline. Reach me on LinkedIn instead.", "pending");
+    setStatus("The form is temporarily offline. Reach me on LinkedIn instead.", "pending", false);
   }
 
-  form.addEventListener("input", markStarted, { passive: true });
-  form.addEventListener("change", markStarted, { passive: true });
+  form.addEventListener("input", (event) => {
+    if (event.target.closest(".honeypot")) return;
+    markStarted();
+    event.target.setCustomValidity("");
+    if (status?.dataset.state === "success" || status?.dataset.state === "error") {
+      setStatus("", "", false);
+    }
+  });
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (button?.disabled) return;
     markStarted();
+
+    for (const key of ["name", "message"]) {
+      const field = form.elements.namedItem(key);
+      if (!field.value.trim()) {
+        field.setCustomValidity(key === "name" ? "Please enter your name." : "Please enter a message.");
+        field.reportValidity();
+        return;
+      }
+    }
 
     const formData = new FormData(form);
     const projectType = projectTypeKeys[formData.get("project_type")] || "unknown";
@@ -60,7 +78,6 @@
       return;
     }
 
-    const button = form.querySelector("button[type='submit']");
     if (button) button.disabled = true;
     setStatus("Sending...", "sending");
 
@@ -78,8 +95,14 @@
         throw new Error("Lead form request failed");
       }
 
-      form.reset();
-      setStatus("Received. I will follow up if there is a fit.", "success");
+      const draft = new FormData(form);
+      const changed = Array.from(formData.keys()).some((key) => draft.get(key) !== formData.get(key));
+      if (changed) {
+        setStatus("Original message received. Your latest edits are still unsent.", "success");
+      } else {
+        form.reset();
+        setStatus("Received. I will follow up if there is a fit.", "success");
+      }
       track("contact-form-submit", { result: "success", project_type: projectType });
     } catch (error) {
       setStatus("Something failed. Use LinkedIn for now.", "error");

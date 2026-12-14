@@ -34,9 +34,13 @@
       { "name": "reveal", "value": "550ms ease", "purpose": "Optional content reveal, removed under reduced motion." }
     ],
     "breakpoints": [
+      { "name": "stacked-menu-label", "value": "389px" },
       { "name": "mobile", "value": "680px" },
       { "name": "compact", "value": "980px" },
-      { "name": "spine-hidden", "value": "1180px" }
+      { "name": "spine-hidden", "value": "1180px" },
+      { "name": "spine-hidden-max-height", "value": "480px" },
+      { "name": "spine-active-label-min-width", "value": "1560px" },
+      { "name": "footprint-list", "value": "1180px" }
     ]
   },
   "components": [

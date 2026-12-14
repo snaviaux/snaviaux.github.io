@@ -30,7 +30,8 @@
     if (lockedHomeLocation && homeOrder.includes(lockedHomeLocation)) {
       return lockedHomeLocation;
     }
-    const probe = window.scrollY + Math.min(window.innerHeight * 0.3, 240);
+    // Stay below the anchor scroll margin even on short landscape screens.
+    const probe = window.scrollY + Math.max(100, Math.min(window.innerHeight * 0.3, 240));
     let current = "top";
     homeOrder.forEach((id) => {
       const section = document.getElementById(id);
@@ -46,12 +47,19 @@
 
   function updateLocation() {
     const current = currentLocation();
-    document.querySelectorAll("[data-nav-target]").forEach((link) => {
-      if (link.dataset.navTarget === current) link.setAttribute("aria-current", "location");
+    const currentIndex = homeOrder.indexOf(current);
+    document.querySelectorAll("[data-nav-target], .spine-node").forEach((link) => {
+      const target = link.dataset.navTarget || link.dataset.target;
+      if (target === current) link.setAttribute("aria-current", "location");
       else link.removeAttribute("aria-current");
+      if (link.classList.contains("spine-node")) {
+        link.classList.toggle("active", target === current);
+        link.classList.toggle("done", homeOrder.indexOf(target) <= currentIndex);
+      }
     });
     document.querySelectorAll("[data-nav-current]").forEach((node) => {
-      node.textContent = labels[current] || labels.builds;
+      const label = labels[current] || labels.builds;
+      if (node.textContent !== label) node.textContent = label;
     });
   }
 
@@ -64,12 +72,24 @@
   }
 
   function closeMobileNav(options) {
+    const panel = document.getElementById("mobile-nav-panel");
+    if (!panel || panel.hidden) {
+      navSwapFocus = "none";
+      return;
+    }
     const slot = document.getElementById("mobile-nav-slot");
     if (!slot || !window.htmx || !slot.dataset.closeUrl) return;
+    // Keep focus visible while the closed navigation fragment is in flight.
+    panel.hidden = true;
+    document.getElementById("mobile-nav-toggle")?.setAttribute("aria-expanded", "false");
+    const closingViaToggle = navSwapFocus === "toggle";
     navSwapFocus = options?.restoreFocus ? "toggle" : "preserve";
+    if (closingViaToggle) return;
     window.htmx.ajax("GET", slot.dataset.closeUrl, {
       target: "#mobile-nav-slot",
       swap: "outerHTML",
+    }).catch(() => {
+      // The htmx error events below already restore the plain navigation.
     });
   }
 
@@ -85,10 +105,13 @@
   }
 
   function enableEnhancement() {
-    if (!window.htmx) return;
-    root.classList.add("htmx-ready");
+    if (window.htmx) root.classList.add("htmx-ready");
     updateLocation();
   }
+
+  document.addEventListener("focusin", (event) => {
+    if (!event.target.closest("#mobile-nav-slot")) closeMobileNav();
+  });
 
   document.addEventListener("click", (event) => {
     if (event.target.closest("#mobile-nav-slot .mobile-nav-toggle")) {
@@ -105,24 +128,36 @@
     }
 
     const href = link.getAttribute("href") || "";
-    if (href.startsWith("#")) {
-      const section = document.querySelector(href);
-      if (section) {
-        event.preventDefault();
-        lockedHomeLocation = href.slice(1);
-        updateLocation();
-        if (window.location.hash !== href) window.history.pushState(null, "", href);
-        section.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
-        focusSection(section);
-      }
+    // A page navigation would cancel an in-flight request to close the menu.
+    if (!href.startsWith("#")) return;
+    const section = document.querySelector(href);
+    if (section) {
+      event.preventDefault();
+      lockedHomeLocation = href.slice(1);
+      updateLocation();
+      if (window.location.hash !== href) window.history.pushState(null, "", href);
+      section.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+      focusSection(section);
     }
     closeMobileNav();
   });
 
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) closeMobileNav();
+  });
+
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && document.getElementById("mobile-nav-panel")) {
+    if (event.key === "Escape" && (navSwapFocus === "toggle" || document.getElementById("mobile-nav-panel"))) {
       event.preventDefault();
       closeMobileNav({ restoreFocus: true });
+    }
+  });
+
+  document.addEventListener("htmx:beforeSwap", (event) => {
+    // A slow opening response must not reclaim focus after Tab or Escape.
+    if (event.detail.target?.id === "mobile-nav-slot" && navSwapFocus === "none"
+        && !document.getElementById("mobile-nav-panel")) {
+      event.detail.shouldSwap = false;
     }
   });
 
@@ -162,6 +197,7 @@
   }, { passive: true });
   window.addEventListener("pointerdown", (event) => {
     if (!event.target.closest?.("#mobile-nav-slot")) {
+      closeMobileNav();
       lockedHomeLocation = null;
       requestLocationUpdate();
     }
@@ -184,6 +220,9 @@
       lockedHomeLocation = null;
       requestLocationUpdate();
     }
+  });
+  window.matchMedia("(max-width: 680px)").addEventListener("change", (event) => {
+    if (!event.matches) closeMobileNav();
   });
   window.addEventListener("resize", requestLocationUpdate);
   window.addEventListener("hashchange", () => {

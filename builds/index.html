@@ -24,7 +24,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap">
-    <link rel="stylesheet" href="/assets/ux-fixes.css?v=20260713">
+    <link rel="stylesheet" href="/assets/ux-fixes.css?v=20261213">
     <style>
       :root {
         --ink: #12141a;
@@ -49,7 +49,7 @@
       }
       a { color: inherit; }
       :focus-visible { outline: 3px solid var(--forest); outline-offset: 3px; }
-      section[id] { scroll-margin-top: 96px; }
+      section[id], #talos { scroll-margin-top: 96px; }
 
       .skip-link {
         position: absolute; left: 16px; top: 12px; z-index: 120;
@@ -156,7 +156,7 @@
       }
       .build-header h2 { font-size: clamp(30px, 3.8vw, 46px); line-height: 1.08; letter-spacing: -0.02em; margin: 8px 0 16px; font-weight: 870; }
       .build-header p { color: var(--muted); font-size: 17px; margin: 0; }
-      .build-shot { width: 100%; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow); }
+      .build-shot { width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); box-shadow: var(--shadow); }
 
       .build-body {
         display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.7fr);
@@ -214,7 +214,7 @@
       @media (max-width: 680px) {
         header.site, footer.site { padding-left: 20px; padding-right: 20px; }
         .hero { padding: 60px 20px 50px; }
-        section[id] { scroll-margin-top: 150px; }
+        section[id], #talos { scroll-margin-top: 150px; }
         .build-detail { padding: 70px 20px; }
         .close-section { padding: 80px 20px; }
         .build-body { grid-template-columns: 1fr; }
@@ -227,9 +227,9 @@
       }
     </style>
     <script src="/assets/htmx.min.js" defer></script>
-    <script src="/assets/site-ui.js" defer></script>
-    <script src="/assets/builds-ui.js" defer></script>
-    <script defer src="https://umami.naviauxlab.com/script.js" data-website-id="bd5ea328-8098-4c85-b3f9-f597d5456130" data-domains="www.stevennaviaux.com" data-exclude-search="true" data-exclude-hash="true" integrity="sha384-KovSIPpdrAZNHs+M91d7FOrLat5rqcpTtQUq/GLIzYwAt+eN0EQHlgdUgm/0U2j+" crossorigin="anonymous"></script>
+    <script src="/assets/site-ui.js?v=20261213" defer></script>
+    <script src="/assets/builds-ui.js?v=20261213" defer></script>
+    <script defer src="https://umami.naviauxlab.com/script.js" data-website-id="bd5ea328-8098-4c85-b3f9-f597d5456130" data-domains="www.stevennaviaux.com" data-exclude-search="true" data-exclude-hash="true" integrity="sha384-+H+S8+IXyIdeFwBwUTznPUVuSEJt013iJV58K+BGWyDH6mYOXHjf8vcN8xS+4Atg" crossorigin="anonymous"></script>
 </head>
   <body class="portfolio-page build-page">
     <a class="skip-link" href="#main">Skip to content</a>

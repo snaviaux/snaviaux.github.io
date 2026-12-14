@@ -200,6 +200,18 @@ The system is flat by default. Borders and warm tonal shifts establish most stru
 
 Desktop navigation is quiet text with a Signal Forest underline for hover, focus, and current location. Mobile navigation collapses into one 44px control in a 64px-or-shorter header, then opens an inline full-width list with 44px rows. It is never a modal and always retains a plain-link fallback.
 
+The progress rail and header share the same current section. Each rail link occupies a 44px square inside a 64px gutter. Labels ignore pointer events and appear on hover or keyboard focus. The active label stays visible from 1560px wide. Hide the rail at widths up to 1180px or heights up to 480px.
+
+Below 390px, the current location sits under the menu action. Let the open list scroll on short screens and close it when focus leaves. A build link brings the selected title below the header, including after a rotation. Skip navigation leaves the selected article in place.
+
+### Project evidence
+
+Keep screenshots at their natural aspect ratios. Reveal tall grids on first intersection. The footprint uses a single list of regional descriptions, positioned on the diagram on wide screens and set as a vertical list at 1180px and below. Print the final metrics in the page markup so they remain available without scripting.
+
+### Form feedback
+
+Keep the outcome visible after a send. Preserve edits made during a request, distinguish them from the submitted copy and clear prior outcomes on the next edit.
+
 ### Status Board
 
 The status board combines short monospaced state rows, dashed rules, a restrained live dot, and one failure-drill control. It may show personality, but it must never block initial content or imply live telemetry that is not real.
