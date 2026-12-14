@@ -83,6 +83,28 @@ function watchBuildRequests(page) {
   return requests;
 }
 
+test("#3 A fast mobile fragment keeps focus after the browser resolves the initial hash", async (t) => {
+  const p = await open(t, "/builds/", 390, 844, { hasTouch: true });
+  // Hold the last deferred script until the article has arrived. Without this
+  // ordering WebKit can finish its native fragment navigation before the swap.
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await p.route(tracker + "/script.js", async (route) => {
+    await pending;
+    await route.abort();
+  });
+  const heading = '[data-selected-build="brain"] h2';
+  try {
+    await p.goto(origin + "/builds/?early-swap#brain", { waitUntil: "commit" });
+    await p.waitForSelector(heading);
+    assert.equal(await p.evaluate(() => document.readyState), "interactive");
+  } finally {
+    release();
+  }
+  await p.waitForLoadState("load");
+  await inView(p, heading + ":focus");
+});
+
 for (const [slug, reducedMotion = "reduce"] of [
   ["talos"], ["openclaw"], ["life-hub"], ["brain"], ["openclaw", "no-preference"],
 ]) {
@@ -94,12 +116,16 @@ for (const [slug, reducedMotion = "reduce"] of [
     assert.equal(await p.locator(".build-detail h2:visible").count(), 1);
     const requests = watchBuildRequests(p);
     await resize(p, 844, 390);
+    await p.waitForSelector("html:not(.builds-enhanced)");
     await inView(p, slug === "talos" ? "#selected-build-title:focus" : `#${slug} h2:focus`);
     assert.equal(new URL(p.url()).hash, "#" + slug);
     assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
     assert.equal(await p.locator("#build-detail").getAttribute("data-build"), "talos");
     assert.deepEqual(requests, [], "Desktop archive should restore from the original document");
     await resize(p, 390, 844);
+    // Talos reuses the same heading, so its focus alone cannot prove the
+    // media-query listener has rebuilt the portrait layout.
+    await p.waitForSelector("html.builds-enhanced");
     await inView(p, heading + ":focus");
     assert.equal(new URL(p.url()).hash, "#" + slug);
     assert.equal(await p.locator(".build-detail h2:visible").count(), 1);

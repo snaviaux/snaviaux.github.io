@@ -72,7 +72,7 @@ The test names refer to the 18 fixes in [PR #12](https://github.com/snaviaux/sna
 | --- | --- |
 | 1 | The hero contact link works across the desktop progress rail and on a touch screen. |
 | 2 | All four Lab cards appear on short landscape screens. |
-| 3, 8 | All four build links keep the correct article and heading through rotation. OpenClaw also runs with standard motion. |
+| 3, 8 | All four build links keep the correct article and heading through rotation. OpenClaw also runs with standard motion. A separate test forces the Brain article to load before the browser finishes navigating to its hash. |
 | 4 | The browser accepts the pinned tracker on Home, Builds and 404. Pageviews and click events omit query strings and hashes. |
 | 5, 17 | Images retain their natural proportions and regional descriptions remain legible at desktop, tablet and phone widths. |
 | 6, 7, 13, 14 | Blank fields block requests, edits survive a pending send, Enter cannot duplicate it, HTTP and network errors stay visible, retries succeed and new drafts clear stale feedback. |
@@ -105,7 +105,9 @@ export NODE_PATH="$qa_dir/node_modules"
 
 On December 13, 2026, all 11 original groups passed locally in both Chromium and WebKit with external assets enabled. The checks covered desktop, tablet and emulated mobile viewports, including rotation, keyboard navigation, disabled JavaScript, failed article loads and simulated contact responses. This run verified script loading. It did not verify a production rollout, message delivery or event ingestion.
 
-The expanded suite passed all 19 cases in each engine locally on December 13 with zero skips. Its OpenClaw rotation test reproduced a reduced-motion layout shift on the original build page in Chromium. Setting the reduced-motion transition duration to zero kept the heading on screen. Confirm both regression jobs on a pull request before relying on the workflow as a merge check.
+The first 19 expanded cases passed in each engine locally on December 13 with zero skips. The OpenClaw rotation test reproduced a reduced-motion layout shift on the original build page in Chromium. Setting the reduced-motion transition duration to zero kept the heading on screen.
+
+The first hosted run exposed a WebKit timing issue. A fast article swap could focus the new heading before native hash navigation cleared that focus. Initial mobile deep links now wait for page load before focusing, and user input cancels pending focus. Rotation tests wait for the layout switch before counting articles. Check both browser jobs on the pull request before relying on the workflow as a merge check.
 
 ### Tracker maintenance
 
