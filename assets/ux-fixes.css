@@ -32,10 +32,19 @@
   left: 0;
   right: 0;
   display: grid;
+  max-height: calc(100vh - 100% - 1px);
+  max-height: calc(100dvh - 100% - 1px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
   padding: 8px 20px 12px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
   box-shadow: var(--shadow);
+}
+
+.mobile-nav-panel[hidden] {
+  display: none;
 }
 
 .mobile-nav-panel a {
@@ -221,13 +230,31 @@ nav.links a[aria-current="location"]::after {
 }
 
 @media (max-width: 680px) {
+  /* The plain links can take most of a short viewport. Let them scroll away. */
+  html:not(.htmx-ready) header.site {
+    position: static;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  html:not(.htmx-ready) header.site nav.links {
+    gap: 0 14px;
+  }
+
+  html:not(.htmx-ready) header.site nav.links a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   html.htmx-ready header.site {
     min-height: 59px;
     padding: 9px 20px;
     gap: 12px;
   }
 
-  header.site .brand {
+  html.htmx-ready header.site .brand {
     white-space: nowrap;
   }
 
@@ -290,6 +317,19 @@ nav.links a[aria-current="location"]::after {
 
   .build-receipt-links a {
     width: 100%;
+  }
+}
+
+@media (max-width: 389px) {
+  html.htmx-ready header.site {
+    padding-inline: 12px;
+    gap: 8px;
+  }
+
+  .mobile-nav-toggle {
+    flex-direction: column;
+    gap: 3px;
+    padding: 5px 8px;
   }
 }
 

@@ -4,11 +4,14 @@
   const root = document.documentElement;
   const mobile = window.matchMedia("(max-width: 680px)");
   const slugs = ["talos", "openclaw", "life-hub", "brain"];
+  // Keep the static article available when a mobile swap replaces its content.
+  const detail = document.getElementById("build-detail");
+  const detailContent = document.getElementById("build-detail-content");
+  const originalTalos = detailContent.querySelector("[data-selected-build]");
   let selectedBuild = "talos";
   const requestIntents = new WeakMap();
   let activeBuildRequest = null;
   let latestBuildSequence = 0;
-  let desktopResetPending = false;
   let scrollFrame = 0;
 
   function fullArchiveRequested() {
@@ -23,7 +26,7 @@
     if (!activeBuildRequest) return;
     latestBuildSequence += 1;
     activeBuildRequest = null;
-    document.getElementById("build-detail")?.setAttribute("aria-busy", "false");
+    detail.setAttribute("aria-busy", "false");
   }
 
   function createBuildIntent(slug, options) {
@@ -43,8 +46,7 @@
   function announceLocation(slug) {
     selectedBuild = slug;
     document.body.dataset.activeBuild = slug;
-    const detail = document.getElementById("build-detail");
-    if (detail) detail.dataset.build = slug;
+    detail.dataset.build = slug;
     document.querySelectorAll("[data-build-choice]").forEach((choice) => {
       if (choice.dataset.buildSlug === slug) choice.setAttribute("aria-current", "location");
       else choice.removeAttribute("aria-current");
@@ -52,17 +54,17 @@
     document.dispatchEvent(new CustomEvent("site:locationchange", { detail: { location: slug } }));
   }
 
-  function focusSelectedBuild() {
-    const target = document.getElementById("build-detail");
+  function focusSelectedBuild(target, behavior = "instant") {
     const heading = target?.querySelector("h2");
     if (!target || !heading) return;
-    target.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      block: "start",
-    });
     heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
     heading.addEventListener("blur", () => heading.removeAttribute("tabindex"), { once: true });
+    // A fragment can arrive mid-rotation while the index above it is still reflowing.
+    // Use the next layout, unless focus has already moved to another destination.
+    requestAnimationFrame(() => {
+      if (document.activeElement === heading) target.scrollIntoView({ behavior, block: "start" });
+    });
   }
 
   function loadBuild(slug, options) {
@@ -86,35 +88,38 @@
       return;
     }
 
+    const hash = window.location.hash.slice(1);
+    const destination = slugs.includes(hash) ? hash : document.body.dataset.activeBuild;
     if (mobile.matches) {
       root.classList.add("builds-enhanced");
-      const hashBuild = window.location.hash.slice(1);
-      if (slugs.includes(hashBuild) && hashBuild !== selectedBuild) {
-        loadBuild(hashBuild, { history: "none", focus: false });
+      if (slugs.includes(destination) && destination !== selectedBuild) {
+        loadBuild(destination, { focus: true });
+      } else {
+        announceLocation(selectedBuild);
+        if (destination === selectedBuild) focusSelectedBuild(detail);
       }
-      else announceLocation(selectedBuild);
       return;
     }
 
+    if (!enhanced()) return;
     invalidateActiveBuildRequest();
-
-    if (selectedBuild !== "talos") {
-      desktopResetPending = true;
-      window.htmx.ajax("GET", "/partials/builds/talos.html", {
-        target: "#build-detail-content",
-        swap: "innerHTML",
-      });
-    } else {
-      root.classList.remove("builds-enhanced");
+    root.classList.remove("builds-enhanced");
+    detailContent.replaceChildren(originalTalos);
+    selectedBuild = "talos";
+    detail.dataset.build = selectedBuild;
+    document.querySelectorAll("[data-build-choice]").forEach((choice) => choice.removeAttribute("aria-current"));
+    if (slugs.includes(destination) && (destination !== "talos" || hash === "talos")) {
+      focusSelectedBuild(destination === "talos" ? detail : document.getElementById(destination));
     }
+    updateDesktopLocation();
   }
 
   function updateDesktopLocation() {
     if (enhanced()) return;
-    const probe = window.scrollY + Math.min(window.innerHeight * 0.3, 240);
+    const probe = window.scrollY + Math.max(100, Math.min(window.innerHeight * 0.3, 240));
     let current = "builds";
     slugs.forEach((slug) => {
-      const section = slug === "talos" ? document.getElementById("build-detail") : document.getElementById(slug);
+      const section = slug === "talos" ? detail : document.getElementById(slug);
       if (section && probe >= section.offsetTop) current = slug;
     });
     document.body.dataset.activeBuild = current;
@@ -130,25 +135,15 @@
   }
 
   function showBuildError(slug) {
-    const content = document.getElementById("build-detail-content");
-    const target = document.getElementById("build-detail");
-    if (!content || !target) return;
-    target.setAttribute("aria-busy", "false");
-    content.querySelector(".build-error")?.remove();
-    content.insertAdjacentHTML("afterbegin", `
+    detail.setAttribute("aria-busy", "false");
+    detailContent.querySelector(".build-error")?.remove();
+    detailContent.insertAdjacentHTML("afterbegin", `
       <div class="build-error" role="alert">
         <h2>That build did not load.</h2>
         <p>The full case study is still available in the static archive.</p>
         <a class="button button-primary" href="/builds/?full=1#${slug}">Open the full section</a>
       </div>`);
-    const heading = content.querySelector(".build-error h2");
-    target.scrollIntoView({
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-      block: "start",
-    });
-    heading?.setAttribute("tabindex", "-1");
-    heading?.focus({ preventScroll: true });
-    heading?.addEventListener("blur", () => heading.removeAttribute("tabindex"), { once: true });
+    focusSelectedBuild(detail, "auto");
   }
 
   document.addEventListener("click", (event) => {
@@ -173,12 +168,11 @@
     requestIntents.set(event.detail.xhr, intent);
     event.detail.requestConfig.portfolioBuildIntent = intent;
     activeBuildRequest = event.detail.xhr;
-    document.getElementById("build-detail")?.setAttribute("aria-busy", "true");
+    detail.setAttribute("aria-busy", "true");
   });
 
   document.addEventListener("htmx:beforeSwap", (event) => {
     if (event.detail.target?.id !== "build-detail-content") return;
-    const request = event.detail.xhr;
     const intent = buildIntentFor(event);
     if (intent && intent.sequence !== latestBuildSequence) {
       event.detail.shouldSwap = false;
@@ -193,21 +187,16 @@
       requestIntents.delete(request);
       return;
     }
-    const target = document.getElementById("build-detail");
     const selected = event.detail.target.querySelector("[data-selected-build]")?.dataset.selectedBuild || intent?.slug || "talos";
-    target?.setAttribute("aria-busy", "false");
+    detail.setAttribute("aria-busy", "false");
     announceLocation(selected);
 
     if (intent?.history === "push" && window.location.hash !== `#${selected}`) {
       window.history.pushState({ build: selected }, "", `/builds/#${selected}`);
     }
 
-    if (desktopResetPending) {
-      desktopResetPending = false;
-      root.classList.remove("builds-enhanced");
-    } else if (intent?.focus) {
-      focusSelectedBuild();
-    }
+    // User selections follow the page's motion preference. Deep links and resizes jump directly.
+    if (intent?.focus) focusSelectedBuild(detail, intent.history === "push" ? "auto" : "instant");
     if (request === activeBuildRequest) activeBuildRequest = null;
     if (request) requestIntents.delete(request);
   });
@@ -217,14 +206,7 @@
     const intent = buildIntentFor(event);
     const slug = intent?.slug || event.detail?.elt?.dataset?.buildSlug;
 
-    if (!slug || !slugs.includes(slug)) {
-      if (desktopResetPending && event.detail?.target?.id === "build-detail-content") {
-        desktopResetPending = false;
-        root.classList.remove("builds-enhanced");
-        document.getElementById("build-detail")?.setAttribute("aria-busy", "false");
-      }
-      return;
-    }
+    if (!slug || !slugs.includes(slug)) return;
 
     if (intent && intent.sequence !== latestBuildSequence) {
       requestIntents.delete(request);
@@ -232,7 +214,7 @@
     }
 
     if (showError) showBuildError(slug);
-    else document.getElementById("build-detail")?.setAttribute("aria-busy", "false");
+    else detail.setAttribute("aria-busy", "false");
     if (request === activeBuildRequest) activeBuildRequest = null;
     if (request) requestIntents.delete(request);
   }
@@ -251,7 +233,9 @@
   window.addEventListener("popstate", () => {
     if (!enhanced()) return;
     const hashBuild = window.location.hash.slice(1);
-    const nextBuild = slugs.includes(hashBuild) ? hashBuild : "talos";
+    // In-page targets such as the skip link do not choose a different article.
+    if (hashBuild && !slugs.includes(hashBuild)) return;
+    const nextBuild = hashBuild || "talos";
     if (nextBuild !== selectedBuild) {
       loadBuild(nextBuild, { history: "none", focus: false });
     } else {

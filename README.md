@@ -16,10 +16,10 @@ Live at [www.stevennaviaux.com](https://www.stevennaviaux.com/).
 - `assets/headshot.png` - self-hosted portrait used in the contact section and structured profile data.
 - `assets/og-home.png` and `assets/og-builds.png` - page-specific 1200 × 630 social cards; the matching `*-source.svg` files are their editable sources.
 - `assets/lab-*.png` - lab screenshots used on the project cards.
-- `assets/contact-form.js` - lead-form handler; posts to Formspree and degrades to a plain notice if the endpoint is unavailable.
+- `assets/contact-form.js` validates nonblank names and messages, posts to Formspree, displays the outcome and keeps drafts edited during a send.
 - `assets/ux-fixes.css` - shared responsive navigation, touch-target, and build-chooser styles using the pages' existing CSS variables.
-- `assets/site-ui.js` - progressive mobile navigation and current-location behavior.
-- `assets/builds-ui.js` - mobile build-partial loading, focus, history, and error recovery.
+- `assets/site-ui.js` manages the mobile menu and the current section shared by the header and progress rail.
+- `assets/builds-ui.js` handles mobile selection, deep links, focus, history and recovery. It restores the original Talos article from the document when returning to the full archive.
 - `assets/htmx.min.js` - vendored HTMX runtime; its license is retained in `assets/htmx.LICENSE`.
 - `partials/nav/` - path-specific mobile navigation states.
 - `partials/builds/` - progressively enhanced case-study fragments; the complete static archive remains in `builds/index.html` for no-JavaScript and recovery paths.
@@ -62,10 +62,36 @@ node --check assets/builds-ui.js
 jq empty DESIGN.json
 ```
 
-When Umami is upgraded in home-ops, regenerate the `integrity` value in `index.html`, `builds/index.html`, and `404.html`; tracking stops if the hash no longer matches:
+### Browser regression checks
+
+`tests/portfolio.cjs` uses Node's test runner and Playwright. It serves local files through browser request interception, so no running server is needed. The browser sees the canonical hostname. Formspree submissions and Umami events stay inside the test process.
+
+With Playwright available to Node and both browser engines installed, run the following from the worktree.
 
 ```bash
-curl -s https://umami.naviauxlab.com/script.js | openssl dgst -sha384 -binary | openssl base64 -A
+CHECK_ASSETS=1 BROWSER=chromium node --test tests/portfolio.cjs
+CHECK_ASSETS=1 BROWSER=webkit node --test tests/portfolio.cjs
+```
+
+If needed, install the test dependencies outside the site and set `NODE_PATH` in the same shell before running the checks.
+
+```bash
+qa_dir="$(mktemp -d)"
+npm install --prefix "$qa_dir" playwright@1.61.1
+"$qa_dir/node_modules/.bin/playwright" install chromium webkit
+export NODE_PATH="$qa_dir/node_modules"
+```
+
+`CHECK_ASSETS=1` allows browser GET requests for Google Fonts and the published Umami script. Omit it for offline testing with fallback fonts. The offline run skips tracker verification.
+
+On December 13, 2026, all 11 groups passed locally in both Chromium and WebKit with external assets enabled. The checks covered desktop, tablet and emulated mobile viewports, including rotation, keyboard navigation, disabled JavaScript, failed article loads and simulated contact responses. This run verified script loading. It did not verify a production rollout, message delivery or event ingestion.
+
+### Tracker maintenance
+
+After a verified Umami upgrade, check the script digest and update `integrity` in `index.html`, `builds/index.html` and `404.html` together. Keep the `sha384-` prefix and rerun both browser checks with `CHECK_ASSETS=1`. A mismatch blocks tracking.
+
+```bash
+curl -fsSL https://umami.naviauxlab.com/script.js | openssl dgst -sha384 -binary | openssl base64 -A
 ```
 
 ## Deployment
