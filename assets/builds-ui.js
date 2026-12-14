@@ -57,6 +57,25 @@
   function focusSelectedBuild(target, behavior = "instant") {
     const heading = target?.querySelector("h2");
     if (!target || !heading) return;
+    // A cached article can swap before WebKit finishes navigating to the
+    // original hash. Let that navigation finish before focusing the mobile copy.
+    if (behavior === "instant" && enhanced() && document.readyState !== "complete") {
+      const hash = window.location.hash;
+      const sequence = latestBuildSequence;
+      const pending = new AbortController();
+      const cancel = () => pending.abort();
+      for (const type of ["keydown", "pointerdown", "wheel"]) {
+        window.addEventListener(type, cancel, { signal: pending.signal, passive: true });
+      }
+      window.addEventListener("load", () => {
+        cancel();
+        if (enhanced() && heading.isConnected && window.location.hash === hash &&
+            latestBuildSequence === sequence && document.activeElement === document.body) {
+          focusSelectedBuild(target, behavior);
+        }
+      }, { signal: pending.signal });
+      return;
+    }
     heading.setAttribute("tabindex", "-1");
     heading.focus({ preventScroll: true });
     heading.addEventListener("blur", () => heading.removeAttribute("tabindex"), { once: true });

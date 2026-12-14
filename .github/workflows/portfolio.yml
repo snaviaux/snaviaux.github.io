@@ -1,0 +1,87 @@
+name: Portfolio checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: portfolio-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  regression:
+    name: Regression / ${{ matrix.browser }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy: &browsers
+      fail-fast: false
+      matrix:
+        browser: [chromium, webkit]
+    env: &browser
+      BROWSER: ${{ matrix.browser }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Check scripts and design data
+        run: |
+          for file in assets/{builds-ui,site-ui,contact-form}.js tests/*.cjs; do
+            node --check "$file"
+          done
+          jq empty DESIGN.json
+      - &install
+        name: Install Playwright outside the site
+        run: |
+          npm install --prefix "$RUNNER_TEMP/qa" --ignore-scripts --no-audit --no-fund playwright@1.61.1
+          "$RUNNER_TEMP/qa/node_modules/.bin/playwright" install --with-deps "$BROWSER"
+          echo "NODE_PATH=$RUNNER_TEMP/qa/node_modules" >> "$GITHUB_ENV"
+      - name: Exercise all 18 fixes against the checkout
+        env:
+          CHECK_ASSETS: '1'
+        run: node --test tests/portfolio.cjs
+      - name: Exercise desktop and mobile smoke journeys against the checkout
+        env:
+          CHECK_ASSETS: '1'
+          SMOKE_TARGET: checkout
+        run: node --test tests/smoke.cjs
+
+  pages:
+    name: Wait for this commit on GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      deployments: read
+    steps:
+      - *checkout
+      - name: Verify deployment status and published files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tests/wait-for-pages.sh
+
+  smoke:
+    name: Live desktop and mobile / ${{ matrix.browser }}
+    needs: pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy: *browsers
+    env: *browser
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - name: Exercise the deployed custom domain
+        env:
+          SMOKE_TARGET: live
+        run: node --test tests/smoke.cjs
