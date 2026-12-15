@@ -6,6 +6,7 @@
   const button = form.querySelector("button[type='submit']");
   const endpoint = form.dataset.endpoint || form.action || "";
   const isConfigured = endpoint && !endpoint.includes("REPLACE_WITH_FORM_ID");
+  const submitTimeoutMs = 20_000;
   const projectTypeKeys = {
     "Hiring or full-time role": "hiring",
     "AI deployment in a regulated environment": "regulated-ai",
@@ -95,11 +96,14 @@
     if (button) button.disabled = true;
     setStatus("Sending...", "sending");
 
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), submitTimeoutMs);
     let failureType = "network";
 
     try {
       const response = await fetch(endpoint, {
         method: "POST",
+        signal: controller.signal,
         body: formData,
         headers: { Accept: "application/json" },
       });
@@ -119,13 +123,19 @@
       }
       track("contact-form-submit", { result: "success", project_type: projectType });
     } catch (error) {
-      setStatus("Something failed. Use LinkedIn for now.", "error");
+      if (controller.signal.aborted) failureType = "timeout";
+      // The server may have received the message. Leave any retry to the visitor.
+      const message = failureType === "timeout"
+        ? "The request timed out. We couldn't confirm delivery. Your draft is still here. Try again or use LinkedIn."
+        : "Something failed. Use LinkedIn for now.";
+      setStatus(message, "error");
       track("contact-form-submit", {
         result: "failure",
         project_type: projectType,
         failure_type: failureType,
       });
     } finally {
+      clearTimeout(timeout);
       if (button) button.disabled = false;
     }
   });
