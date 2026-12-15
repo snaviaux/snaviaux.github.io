@@ -81,6 +81,41 @@ for (const [width, height] of [[412, 823], [1350, 940]]) {
 }
 
 for (const path of ["/", "/builds/"]) {
+  test(`Late web fonts keep the first screen stable on ${path}`, {
+    skip: !process.env.CI && process.env.CHECK_ASSETS !== "1",
+  }, async (t) => {
+    assert.equal(process.env.CHECK_ASSETS, "1", "Set CHECK_ASSETS=1 in CI");
+    const page = await newPage(t, 1350, 940);
+    await page.addInitScript(observeShifts);
+    const hold = Promise.withResolvers();
+    let requested = false;
+    await page.route("https://fonts.gstatic.com/**", async (route) => {
+      requested = true;
+      await hold.promise;
+      await route.fallback();
+    });
+    const heroHeight = () => page.locator("main .hero").evaluate((el) => el.getBoundingClientRect().height);
+    let before;
+    try {
+      await page.goto(origin + path, { waitUntil: "domcontentloaded" });
+      // Force a fallback paint even on runners with a fast connection.
+      await page.waitForTimeout(550);
+      before = await heroHeight();
+      assert.ok(requested, "Expected a pending web font request");
+    } finally {
+      hold.resolve();
+    }
+    await page.evaluate(() => document.fonts.ready);
+    const { cls } = await page.evaluate(layout);
+    const after = await heroHeight();
+    const evidence = JSON.stringify({ before, after, cls });
+    assert.ok(Math.abs(before - after) <= 1, evidence);
+    if (cls !== undefined) assert.ok(cls <= 0.10, evidence);
+    // Some system fonts happen to wrap identically to Inter.
+    const sheet = await page.locator('link[rel="stylesheet"][href*="fonts.googleapis.com"]').getAttribute("href");
+    assert.equal(new URL(sheet).searchParams.get("display"), "optional");
+  });
+
   for (const [width, height] of [[390, 844], [1440, 900]]) {
     test(`Umami reports paint metrics without query or hash on ${path} at ${width}px`, {
       skip: !process.env.CI && process.env.CHECK_ASSETS !== "1",

@@ -145,6 +145,8 @@ The palette resembles paper, drafting ink, hardware labels, and a single live st
 
 **Label/Mono Font:** JetBrains Mono with system monospace fallbacks
 
+Home and Builds use `font-display: optional`. If the web fonts arrive too late for the first paint, keep the system fonts for that view so headings and paragraphs do not rewrap while someone is reading.
+
 **Character:** Inter keeps long technical copy legible and direct. JetBrains Mono is reserved for status, evidence, navigation metadata, and operating labels where its meaning is earned.
 
 ### Hierarchy

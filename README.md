@@ -88,9 +88,10 @@ The test names refer to the 18 fixes in [PR #12](https://github.com/snaviaux/sna
 | 12, 18 | With JavaScript disabled, the metrics and archive remain readable, inactive controls disappear and the CI article shows the ten-to-seven-minute result. |
 | 16 | The desktop header and progress rail agree at section boundaries. |
 
-The suite also checks early taps during script loading, keyboard access without JavaScript, Back with the menu open, skipping a pending article, rotating after scrolling, failed article recovery and visibility of the first invalid field. The same entry point runs three additional groups.
+The suite also checks early taps during script loading, keyboard access without JavaScript, Back with the menu open, skipping a pending article, rotating after scrolling, failed article recovery and visibility of the first invalid field. The same entry point runs four additional groups.
 
 - [Layout stability](tests/vitals.cjs) delays the navigation script on Home and Builds at 412 and 1350 pixels. The header and main content may move by at most one pixel. Mobile headers must stay within 64 pixels. Chromium measures cumulative layout shift against a 0.10 budget. Browsers without LayoutShift support still check geometry.
+- [Slow font checks](tests/vitals.cjs) hold the font files through the first paint at 1350 pixels. Both pages request optional font display. The hero height must remain within one pixel when the fonts arrive.
 - [Motion tests](tests/motion.cjs) count canvas redraws on desktop and mobile. They check the 2× resolution cap, offscreen suspension, reduced motion changes, manual pause, the drill marker through resizing and the recovery message during cooldown.
 - [Analytics tests](tests/vitals.cjs) load the pinned tracker and trigger pagehide. They check intercepted performance payloads for the right site, positive LCP, FCP and duration, and exclusion of private URL values. A separate case delays the tracker until after two form edits and expects exactly one start event without field values.
 
@@ -125,6 +126,8 @@ The first hosted run exposed a WebKit timing issue. A fast article swap could fo
 On December 14, 2026, the local checkout passed 30 regression cases and both checkout smoke journeys in each engine with Node 24 and external assets enabled. Header height stayed at 63px through delayed script loading on both pages at 320, 390 and 412px. The tracker tests intercepted performance requests. Hosted CI, deployment and production ingestion require separate verification for this revision.
 
 Later on December 14, the ten follow-up fixes added eleven regression cases. The first combined run caught an immediate return to portrait restoring Talos. The archive now records the current article in the same frame as the jump. The final local run passed 41 regression cases and two checkout smoke journeys in each browser with no skips. An additional rapid rotation check passed 21 round trips per engine. These checks used emulated mobile viewports, intercepted analytics and simulated sends.
+
+The [first hosted run for PR #14](https://github.com/snaviaux/snaviaux.github.io/actions/runs/49449912578) measured a 0.193 layout shift on desktop Home before navigation started. Delaying Inter with a wider fallback font reproduced the shift locally. Keeping the fallback for the current view eliminated the late reflow. Two new slow font tests passed locally in each engine with the original 0.10 budget.
 
 For release evidence, match the pull request head to its [Portfolio checks run](https://github.com/snaviaux/snaviaux.github.io/actions/workflows/portfolio.yml). After merge, use the run for the merge commit on `master` to verify the Pages deployment and both live browser jobs.
 
