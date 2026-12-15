@@ -2,7 +2,7 @@
 const assert = require("node:assert/strict");
 const { join } = require("node:path");
 const { test } = require("node:test");
-const { open, inView, origin, tracker, cors } = require("./browser.cjs");
+const { newPage, open, inView, origin, collector, cors } = require("./browser.cjs");
 
 const target = process.env.SMOKE_TARGET;
 assert.ok(["checkout", "live"].includes(target), "Set SMOKE_TARGET to checkout or live");
@@ -11,6 +11,8 @@ const live = target === "live";
 async function checkPage(page, card) {
   await page.waitForLoadState("load");
   assert.equal(await page.evaluate(() => typeof window.umami?.track), "function", page.url());
+  // A script attribute would override the test collector set before page load.
+  assert.equal(await page.locator("script[data-website-id]").getAttribute("data-host-url"), null);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "Horizontal overflow on " + page.url());
   if (card) {
@@ -27,11 +29,47 @@ async function checkPage(page, card) {
   }
 }
 
+function isReport(response, type) {
+  const request = response.request();
+  if (response.url() !== collector + "/api/send" || request.method() !== "POST" || !response.ok()) return false;
+  const report = request.postDataJSON();
+  return report.type === type && (type !== "event" || !report.payload.name);
+}
+
+test("Umami pageviews and timed reports stay isolated on " + target, async (t) => {
+  const page = await newPage(t, 1440, 900, { live });
+  // Wait through the tracker's real reporting timer, without triggering pagehide.
+  const [view, metrics] = await Promise.all([
+    page.waitForResponse((r) => isReport(r, "event"), { timeout: 30000 }),
+    page.waitForResponse((r) => isReport(r, "performance"), { timeout: 30000 }),
+    page.goto(origin + "/builds/"),
+  ]);
+  for (const response of [view, metrics]) {
+    assert.equal(response.request().postDataJSON().payload.url, origin + "/builds/");
+  }
+});
+
 for (const [device, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844]]) {
+  const mobile = device === "mobile";
+  const options = { live, isMobile: mobile, hasTouch: mobile };
+  const activate = (locator) => mobile ? locator.tap() : locator.click();
+
+  test("Closing " + device + " pages early keeps Umami isolated on " + target, async (t) => {
+    // Late keepalive requests can outlive page listeners. Leave the proxy
+    // running through browser exit and exercise real teardown repeatedly.
+    for (let i = 0; i < 4; i++) {
+      const page = await newPage(t, width, height, options);
+      await Promise.all([
+        page.waitForResponse((r) => isReport(r, "event")),
+        page.goto(origin + "/"),
+      ]);
+      await activate(page.locator("#chaosBtn"));
+      await page.close();
+    }
+  });
+
   test(device + " on " + target + ": home, build, walkthrough, contact and 404", async (t) => {
-    const mobile = device === "mobile";
-    const page = await open(t, "/", width, height, { live, isMobile: mobile, hasTouch: mobile });
-    const activate = (locator) => mobile ? locator.tap() : locator.click();
+    const page = await open(t, "/", width, height, options);
     await checkPage(page, "home");
     if (mobile) await page.locator("#mobile-nav-toggle").tap();
     const nav = mobile ? "#mobile-nav-panel" : "nav.links";
@@ -62,7 +100,7 @@ for (const [device, width, height] of [["desktop", 1440, 900], ["mobile", 390, 8
     await form.locator("select").selectOption({ label: "Hiring or full-time role" });
     await form.locator("textarea").fill("Synthetic smoke check");
     const [event] = await Promise.all([
-      page.waitForRequest((req) => req.url() === tracker + "/api/send" && req.method() === "POST" &&
+      page.waitForRequest((req) => req.url() === collector + "/api/send" && req.method() === "POST" &&
         req.postDataJSON().payload?.name === "contact-form-submit"),
       activate(form.locator("button[type=submit]")),
     ]);
