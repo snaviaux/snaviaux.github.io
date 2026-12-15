@@ -3,13 +3,26 @@ const assert = require("node:assert/strict");
 const { before, after } = require("node:test");
 const { join } = require("node:path");
 const playwright = require("playwright");
+const { tracker, collector, fonts, startGuard, loadTracker } = require("./analytics.cjs");
 
 const origin = "https://www.stevennaviaux.com";
-const tracker = "https://umami.naviauxlab.com";
 const cors = { "Access-Control-Allow-Origin": "*" };
-let browser;
-before(async () => { browser = await playwright[process.env.BROWSER || "chromium"].launch(); });
-after(async () => { await browser?.close(); });
+let browser, guard, script;
+before(async () => {
+  if (process.env.CHECK_ASSETS === "1" || process.env.SMOKE_TARGET === "live") {
+    script = await loadTracker(playwright, origin);
+  }
+  guard = await startGuard(origin);
+  browser = await playwright[process.env.BROWSER || "chromium"].launch({ proxy: guard.proxy });
+  await guard.verify(browser);
+});
+after(async () => {
+  try {
+    await browser?.close();
+  } finally {
+    await guard?.stop();
+  }
+});
 
 async function newPage(t, width, height, { live = false, ...options } = {}) {
   const external = live || process.env.CHECK_ASSETS === "1";
@@ -20,15 +33,24 @@ async function newPage(t, width, height, { live = false, ...options } = {}) {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(async () => {
-    await page.close();
+    if (!page.isClosed()) await page.close();
     assert.deepEqual(errors, []);
   });
-  // Context-wide and fail closed, including new tabs. Page-level routes may
-  // simulate Formspree or a failed fragment, but no POST can reach a service.
-  await page.context().route("**/*", (route) => {
+  // Set the destination before the deferred tracker runs in any document,
+  // including live pages, the 404 response and new tabs. Keep SRI intact.
+  const context = page.context();
+  await context.addInitScript((hostUrl) => { window.umamiConfig = { hostUrl }; }, collector);
+  await context.route("**/*", (route) => {
     const req = route.request();
     const url = new URL(req.url());
-    if (url.origin === tracker && url.pathname === "/api/send") {
+    if (url.origin === tracker) {
+      if (req.method() === "GET" && url.href === tracker + "/script.js") {
+        return external && script ? route.fulfill(script) : route.abort();
+      }
+      errors.push("Unexpected request to production Umami: " + req.method() + " " + url.pathname);
+      return route.abort();
+    }
+    if (url.href === collector + "/api/send" && req.method() === "POST") {
       return route.fulfill({ json: {}, headers: cors });
     }
     if (req.method() !== "GET") return route.abort();
@@ -37,8 +59,7 @@ async function newPage(t, width, height, { live = false, ...options } = {}) {
       const file = url.pathname.endsWith("/") ? url.pathname + "index.html" : url.pathname;
       return route.fulfill({ path: join(__dirname, "..", file) });
     }
-    if (external && (url.href === tracker + "/script.js" ||
-        ["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname))) return route.continue();
+    if (external && fonts.includes(url.hostname)) return route.continue();
     return route.abort();
   });
   return page;
@@ -71,4 +92,4 @@ async function inView(page, selector) {
   });
 }
 
-module.exports = { newPage, open, inView, origin, cors, tracker };
+module.exports = { newPage, open, inView, origin, cors, tracker, collector };

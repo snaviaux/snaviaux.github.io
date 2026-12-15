@@ -115,7 +115,19 @@ npm install --prefix "$qa_dir" playwright@1.61.1
 export NODE_PATH="$qa_dir/node_modules"
 ```
 
-`CHECK_ASSETS=1` allows browser GET requests for Google Fonts and the published Umami script. Omit it for offline development with fallback fonts. The offline run skips tests that require the published tracker. CI requires the asset check and fails if it is disabled.
+`CHECK_ASSETS=1` enables Google Fonts and the published Umami script. Omit it for offline regression checks with fallback fonts. The offline run skips tests that require the published tracker. CI requires the asset check and fails if it is disabled. Live smoke tests always enable these assets.
+
+#### Keeping test traffic out of Umami
+
+During page shutdown, WebKit can finish a keepalive request after Playwright has removed its routes. Intercepting requests alone left a gap in the original checks. The [browser helper](tests/browser.cjs) and [analytics helper](tests/analytics.cjs) now protect both checkout and live runs.
+
+- With external assets enabled, a separate Node client fetches only the public `/script.js` from Umami once per suite, without following redirects. It checks the response status and cross-origin policy. Playwright serves the original bytes at the original URL so the browser verifies the page's integrity hash.
+- Each browser context sets `window.umamiConfig.hostUrl` to `https://portfolio-analytics.invalid` before page scripts run. Playwright handles test reports there and fails on unexpected production Umami requests. Keep `data-host-url` off the script tag because it takes precedence over the test setting.
+- Both browsers must demonstrate that the local proxy blocks a probe before visiting the site. Only the portfolio and Google Fonts hosts bypass the proxy for external requests. The proxy refuses all connections it receives, stays active through browser exit and fails the suite on any attempted production Umami connection. Late connections to the test host are counted separately.
+
+The [smoke tests](tests/smoke.cjs) wait for a real timed performance report on desktop. They also close four fresh desktop pages and four fresh mobile pages early. Check the `Umami isolation` log line for zero production connections. The count of denied test connections may vary between runs.
+
+#### Verification history
 
 On December 13, 2026, all 11 original groups passed locally in both Chromium and WebKit with external assets enabled. The checks covered desktop, tablet and emulated mobile viewports, including rotation, keyboard navigation, disabled JavaScript, failed article loads and simulated contact responses. This run verified script loading. It did not verify a production rollout, message delivery or event ingestion.
 
@@ -128,6 +140,8 @@ On December 14, 2026, the local checkout passed 30 regression cases and both che
 Later on December 14, the ten follow-up fixes added eleven regression cases. The first combined run caught an immediate return to portrait restoring Talos. The archive now records the current article in the same frame as the jump. The final local run passed 41 regression cases and two checkout smoke journeys in each browser with no skips. An additional rapid rotation check passed 21 round trips per engine. These checks used emulated mobile viewports, intercepted analytics and simulated sends.
 
 The [first hosted run for PR #14](https://github.com/snaviaux/snaviaux.github.io/actions/runs/49449912578) measured a 0.193 layout shift on desktop Home before navigation started. Delaying Inter with a wider fallback font reproduced the shift locally. Keeping the fallback for the current view eliminated the late reflow. Two new slow font tests passed locally in each engine with the original 0.10 budget.
+
+On December 14, a local receiver reproduced two late performance reports in four WebKit page closes with interception alone. With the new isolation in place, each browser passed 43 regressions, five checkout smoke tests and five live smoke tests locally with no skips. The runs included 32 explicit early page closes. The proxy denied 20 late WebKit connections to the test host and saw zero production Umami connections from either browser. A read-only check of the portfolio property from 8:19 to 8:37 p.m. Mountain time found zero new rows. Hosted verification of this change requires a separate GitHub Actions run.
 
 For release evidence, match the pull request head to its [Portfolio checks run](https://github.com/snaviaux/snaviaux.github.io/actions/workflows/portfolio.yml). After merge, use the run for the merge commit on `master` to verify the Pages deployment and both live browser jobs.
 
@@ -154,6 +168,6 @@ BROWSER=chromium SMOKE_TARGET=live node --test tests/smoke.cjs
 BROWSER=webkit SMOKE_TARGET=live node --test tests/smoke.cjs
 ```
 
-The [browser helper](tests/browser.cjs) blocks service workers, allows only approved GET requests through, and intercepts analytics collection and form submissions. Neither suite sends leads or records test visits. Real inbox delivery and analytics storage require a separate authorized check. If the public form endpoint changes, update the expected endpoint in the smoke test as part of the same change.
+The [browser helper](tests/browser.cjs) blocks service workers and simulates form submissions. Both suites use the [same analytics isolation](#keeping-test-traffic-out-of-umami). Real inbox delivery and analytics storage require a separate authorized check. If the public form endpoint changes, update the expected endpoint in the smoke test as part of the same change.
 
 To investigate a deployment failure, check the commit and deployment status in GitHub Actions, then inspect any mismatched filenames in the job log. To recheck the current release, run **Portfolio checks** on `master`. Pull requests run the same desktop and mobile smoke tests against their checkout. They serve the local 404 page for the test's missing URL. Only the live run verifies the host's 404 response.

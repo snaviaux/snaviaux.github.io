@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { newPage, open, inView, origin, cors, tracker } = require("./browser.cjs");
+const { newPage, open, inView, origin, cors, tracker, collector } = require("./browser.cjs");
 
 test("#1 Contact stays clickable across the progress rail and on touch screens", async (t) => {
   const p = await open(t, "/", 1280, 900);
@@ -395,7 +395,7 @@ test("#4 Umami accepts the pinned script, strips queries and hashes, and sends t
   const p = await open(t, "/", 1440, 900);
   async function capture(action, path, name) {
     const [request] = await Promise.all([
-      p.waitForRequest((r) => r.url() === tracker + "/api/send" && r.method() === "POST" &&
+      p.waitForRequest((r) => r.url() === collector + "/api/send" && r.method() === "POST" &&
         r.postDataJSON().type === "event"),
       action(),
     ]);

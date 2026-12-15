@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { newPage, open, origin, tracker } = require("./browser.cjs");
+const { newPage, open, origin, tracker, collector } = require("./browser.cjs");
 
 function observeShifts() {
   if (!PerformanceObserver.supportedEntryTypes.includes("layout-shift")) return;
@@ -135,7 +135,7 @@ for (const path of ["/", "/builds/"]) {
         observer.observe({ type: "largest-contentful-paint", buffered: true });
       }));
       const [response] = await Promise.all([
-        page.waitForResponse((r) => r.url() === tracker + "/api/send" &&
+        page.waitForResponse((r) => r.url() === collector + "/api/send" &&
           r.request().method() === "POST" && r.request().postDataJSON().type === "performance"),
         page.evaluate(() => window.dispatchEvent(new Event("pagehide"))),
       ]);
@@ -167,7 +167,7 @@ test("Typing before Umami loads sends exactly one form start without field conte
     }, true);
   });
   const starts = [];
-  const isStart = (r) => r.url() === tracker + "/api/send" && r.method() === "POST" &&
+  const isStart = (r) => r.url() === collector + "/api/send" && r.method() === "POST" &&
     r.postDataJSON().payload?.name === "contact-form-start";
   page.on("request", (r) => {
     if (isStart(r)) starts.push(r.postData());
