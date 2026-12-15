@@ -16,7 +16,7 @@ Live at [www.stevennaviaux.com](https://www.stevennaviaux.com/).
 - `assets/headshot.png` - self-hosted portrait used in the contact section and structured profile data.
 - `assets/og-home.png` and `assets/og-builds.png` - page-specific 1200 × 630 social cards; the matching `*-source.svg` files are their editable sources.
 - `assets/lab-*.png` - lab screenshots used on the project cards.
-- `assets/contact-form.js` validates nonblank names and messages, posts to Formspree, displays the outcome and keeps drafts edited during a send.
+- `assets/contact-form.js` validates nonblank names and messages, posts to Formspree and keeps drafts edited during a send. After 20 seconds without a response, it cancels the request, explains that delivery is unconfirmed and enables Send again. Only the visitor can retry because Formspree may have received the original message.
 - `assets/ux-fixes.css` - shared responsive navigation, touch-target, and build-chooser styles using the pages' existing CSS variables.
 - `assets/site-ui.js` manages the mobile menu and the current section shared by the header and progress rail.
 - `assets/builds-ui.js` handles mobile selection, deep links, focus, history and recovery. It restores the original Talos article from the document when returning to the full archive.
@@ -88,7 +88,7 @@ The test names refer to the 18 fixes in [PR #12](https://github.com/snaviaux/sna
 | 12, 18 | With JavaScript disabled, the metrics and archive remain readable, inactive controls disappear and the CI article shows the ten-to-seven-minute result. |
 | 16 | The desktop header and progress rail agree at section boundaries. |
 
-The suite also checks early taps during script loading, keyboard access without JavaScript, Back with the menu open, skipping a pending article, rotating after scrolling, failed article recovery and visibility of the first invalid field. The same entry point runs four additional groups.
+The suite also checks early taps during script loading, keyboard access without JavaScript, Back with the menu open, skipping a pending article, rotating after scrolling, failed article recovery and visibility of the first invalid field. At 390px and 1440px, a simulated stalled POST checks the 20-second timeout, draft preservation and manual retry. The same entry point runs four additional groups.
 
 - [Layout stability](tests/vitals.cjs) delays the navigation script on Home and Builds at 412 and 1350 pixels. The header and main content may move by at most one pixel. Mobile headers must stay within 64 pixels. Chromium measures cumulative layout shift against a 0.10 budget. Browsers without LayoutShift support still check geometry.
 - [Slow font checks](tests/vitals.cjs) hold the font files through the first paint at 1350 pixels. Both pages request optional font display. The hero height must remain within one pixel when the fonts arrive.
@@ -142,6 +142,8 @@ Later on December 14, the ten follow-up fixes added eleven regression cases. The
 The [first hosted run for PR #14](https://github.com/snaviaux/snaviaux.github.io/actions/runs/49449912578) measured a 0.193 layout shift on desktop Home before navigation started. Delaying Inter with a wider fallback font reproduced the shift locally. Keeping the fallback for the current view eliminated the late reflow. Two new slow font tests passed locally in each engine with the original 0.10 budget.
 
 On December 14, a local receiver reproduced two late performance reports in four WebKit page closes with interception alone. With the new isolation in place, each browser passed 43 regressions, five checkout smoke tests and five live smoke tests locally with no skips. The runs included 32 explicit early page closes. The proxy denied 20 late WebKit connections to the test host and saw zero production Umami connections from either browser. A read-only check of the portfolio property from 8:19 to 8:37 p.m. Mountain time found zero new rows. Hosted verification of this change requires a separate GitHub Actions run.
+
+On December 14, 2026, the new timeout tests failed on the original contact form in Chromium and WebKit at both widths. With the fix, each browser passed all 45 regression cases and five checkout smoke tests locally with external assets enabled. Separate real-time checks in both browsers confirmed cancellation after 20 seconds, preserved edits after a simulated late response and successful manual retry. All submissions were intercepted. Hosted CI and deployment of the fix remain unverified.
 
 For release evidence, match the pull request head to its [Portfolio checks run](https://github.com/snaviaux/snaviaux.github.io/actions/workflows/portfolio.yml). After merge, use the run for the merge commit on `master` to verify the Pages deployment and both live browser jobs.
 

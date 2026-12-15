@@ -374,6 +374,44 @@ for (const width of [390, 1440]) {
     await message.fill("New draft");
     assert.equal(await p.locator(".form-status").innerText(), "");
   });
+
+  test(`Contact timeout preserves edits and allows a manual retry at ${width}px`, async (t) => {
+    const p = await newPage(t, width, 844);
+    await p.clock.install({ time: new Date("2026-01-01T00:00:00Z") });
+    await p.clock.pauseAt(new Date("2026-01-01T00:01:00Z"));
+    await p.goto(origin + "/#contact");
+    const message = p.locator("textarea");
+    const send = p.locator("form button");
+    const status = p.locator("[data-form-status]");
+    const posts = [];
+    await p.route("https://formspree.io/**", (route) => {
+      posts.push(route.request().postData());
+      // Leave the first POST pending until the browser cancels it.
+      if (posts.length > 1) return route.fulfill({ json: {}, headers: cors });
+    });
+    await p.locator("input[name=name]").fill("QA");
+    await p.locator("input[type=email]").fill("test@example.invalid");
+    await p.locator("select").selectOption({ index: 1 });
+    await message.fill("Original");
+    await Promise.all([p.waitForRequest("https://formspree.io/**"), send.click()]);
+    await message.fill("Correction");
+    await p.clock.fastForward(19_999);
+    assert.ok(await send.isDisabled());
+    assert.equal(await status.getAttribute("data-state"), "sending");
+
+    await p.clock.fastForward(1);
+    await p.waitForSelector('[data-form-status][data-state="error"]');
+    assert.match(await status.innerText(), /confirm delivery/i);
+    assert.ok(await send.isEnabled());
+    assert.equal(await message.inputValue(), "Correction");
+    assert.equal(posts.length, 1);
+
+    await send.click();
+    await p.waitForSelector('[data-form-status][data-state="success"]');
+    assert.equal(posts.length, 2);
+    assert.match(posts[1], /Correction/);
+    assert.equal(await message.inputValue(), "");
+  });
 }
 
 // CI must never silently fall back to the offline suite.
