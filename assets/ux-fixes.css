@@ -1,5 +1,9 @@
 /* Shared responsive and progressive-enhancement fixes. Uses the page's existing tokens. */
 
+:root {
+  --control-edge: #8f8579;
+}
+
 .mobile-nav {
   display: none;
 }
@@ -12,12 +16,22 @@
   justify-content: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--control-edge);
   border-radius: 8px;
   background: var(--paper);
   color: var(--ink);
   font: 700 14px/1 var(--mono);
   cursor: pointer;
+}
+
+.mobile-nav-toggle::-webkit-details-marker {
+  display: none;
+}
+
+.mobile-nav:not([open]) .close-label,
+.mobile-nav[open] .menu-label,
+.mobile-nav-current:empty {
+  display: none;
 }
 
 .mobile-nav-current {
@@ -43,7 +57,7 @@
   box-shadow: var(--shadow);
 }
 
-.mobile-nav-panel[hidden] {
+.mobile-nav:not([open]) .mobile-nav-panel {
   display: none;
 }
 
@@ -90,7 +104,6 @@ nav.links a[aria-current="location"]::after {
 
 .hint {
   font-size: 13px;
-  opacity: 1;
 }
 
 .card-proof-link {
@@ -230,44 +243,59 @@ nav.links a[aria-current="location"]::after {
 }
 
 @media (max-width: 680px) {
-  /* The plain links can take most of a short viewport. Let them scroll away. */
-  html:not(.htmx-ready) header.site {
+  /* Complete native jumps before a late script can make the menu sticky. */
+  html:not(.nav-ready):has(.mobile-nav[open]) {
+    scroll-behavior: auto;
+  }
+
+  /* Until the script can close the disclosure on focus changes, keep the
+     links in normal flow so tabbing past them never lands under the panel. */
+  html:not(.nav-ready) header.site {
+    position: relative;
+  }
+
+  html:not(.nav-ready) header.site .brand {
+    position: absolute;
+    top: 12px;
+  }
+
+  html:not(.nav-ready) .mobile-nav {
+    width: 100%;
+  }
+
+  html:not(.nav-ready) .mobile-nav-toggle {
+    display: flex;
+    margin-left: auto;
+    width: max-content;
+  }
+
+  html:not(.nav-ready) .mobile-nav-panel {
     position: static;
-    flex-wrap: wrap;
-    gap: 8px;
+    max-height: none;
+    padding-inline: 0;
+    box-shadow: none;
   }
 
-  html:not(.htmx-ready) header.site nav.links {
-    gap: 0 14px;
-  }
-
-  html:not(.htmx-ready) header.site nav.links a {
-    display: inline-flex;
-    align-items: center;
-    min-width: 44px;
-    min-height: 44px;
-  }
-
-  html.htmx-ready header.site {
+  html header.site {
     min-height: 59px;
     padding: 9px 20px;
     gap: 12px;
   }
 
-  html.htmx-ready header.site .brand {
+  html header.site .brand {
     white-space: nowrap;
   }
 
-  html.htmx-ready header.site > nav.links {
+  html header.site > nav.links {
     display: none;
   }
 
-  html.htmx-ready header.site > .mobile-nav {
+  html header.site > .mobile-nav {
     display: block;
   }
 
-  html.htmx-ready main[id],
-  html.htmx-ready section[id] {
+  html main[id],
+  html section[id] {
     scroll-margin-top: 80px;
   }
 
@@ -321,7 +349,7 @@ nav.links a[aria-current="location"]::after {
 }
 
 @media (max-width: 389px) {
-  html.htmx-ready header.site {
+  html header.site {
     padding-inline: 12px;
     gap: 8px;
   }

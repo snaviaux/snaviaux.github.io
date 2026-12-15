@@ -8,6 +8,7 @@ colors:
   clean-sheet: "#ffffff"
   drafting-line: "#d9d3c8"
   hardware-edge: "#b9afa1"
+  control-edge: "#8f8579"
   signal-forest: "#285b48"
   rack-charcoal: "#18201f"
   warm-band: "#efece4"
@@ -121,7 +122,8 @@ The palette resembles paper, drafting ink, hardware labels, and a single live st
 - **Runbook Paper** (`#f6f4ef`): The continuous page surface.
 - **Clean Sheet** (`#ffffff`): Cards, inputs, and contained evidence.
 - **Drafting Line** (`#d9d3c8`): Default borders and section divisions.
-- **Hardware Edge** (`#b9afa1`): Controls, chips, and stronger boundaries.
+- **Hardware Edge** (`#b9afa1`) outlines chips and decorative boundaries.
+- **Control Edge** (`#8f8579`) outlines fields, menu controls, the drill button and progress markers. It provides at least 3∶1 contrast on paper and white.
 
 ### Operational States
 
@@ -192,17 +194,19 @@ The system is flat by default. Borders and warm tonal shifts establish most stru
 
 ### Inputs / Fields
 
-- **Style:** Clean Sheet, Hardware Edge stroke, 7px radius, and 10px by 12px padding.
+- **Style:** Clean Sheet, Control Edge stroke, 7px radius, and 10px by 12px padding.
 - **Focus:** The global Signal Forest focus ring remains visible and is never replaced by color alone.
 - **Error / Disabled:** Specific text appears in the adjacent live status region; buttons visibly disable while sending.
 
 ### Navigation
 
-Desktop navigation is quiet text with a Signal Forest underline for hover, focus, and current location. Mobile navigation collapses into one 44px control in a 64px-or-shorter header, then opens an inline full-width list with 44px rows. It is never a modal and always retains a plain-link fallback.
+Desktop navigation is quiet text with a Signal Forest underline for hover, focus, and current location. Mobile navigation collapses into one 44px control in a 64px-or-shorter header, then opens an inline full-width list with 44px rows. Use a native disclosure with ordinary links from the first paint. The visible Menu or Close action and the current location supply the accessible name. Preserve the header height while scripts load.
 
 The progress rail and header share the same current section. Each rail link occupies a 44px square inside a 64px gutter. Labels ignore pointer events and appear on hover or keyboard focus. The active label stays visible from 1560px wide. Hide the rail at widths up to 1180px or heights up to 480px.
 
-Below 390px, the current location sits under the menu action. Let the open list scroll on short screens and close it when focus leaves. A build link brings the selected title below the header, including after a rotation. Skip navigation leaves the selected article in place.
+Below 390px, the current location sits under the menu action. Keep the native list in the document flow so it cannot cover the next keyboard target. When scripts load, preserve the reader’s position and close the menu on focus exit or history navigation. Let the open list scroll on short screens.
+
+A build link brings the selected title below the header. Preserve the article reached by scrolling when switching back to portrait. Skip navigation leaves that article in place and cancels pending selections.
 
 ### Project evidence
 
@@ -210,9 +214,13 @@ Keep screenshots at their natural aspect ratios. Reveal tall grids on first inte
 
 ### Form feedback
 
-Keep the outcome visible after a send. Preserve edits made during a request, distinguish them from the submitted copy and clear prior outcomes on the next edit.
+Reveal the first invalid field and its label below the sticky header. Keep the outcome visible after a send. Preserve edits made during a request, distinguish them from the submitted copy and clear prior outcomes on the next edit.
 
 ### Status Board
+
+The hero hint uses opaque 13px Console Slate text and includes a keyboard-accessible pause control. A manual pause or a reduced-motion preference stops the canvas, status pulses and map animations. Keep the failure drill available with text feedback. The canvas also stops when it scrolls out of view or the tab becomes hidden.
+
+Keep the same affected node marked through a resize. When the cluster returns to nominal, clear its incident styling and show recovery on the button during the 2.2-second cooldown.
 
 The status board combines short monospaced state rows, dashed rules, a restrained live dot, and one failure-drill control. It may show personality, but it must never block initial content or imply live telemetry that is not real.
 

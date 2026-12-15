@@ -21,7 +21,8 @@ Live at [www.stevennaviaux.com](https://www.stevennaviaux.com/).
 - `assets/site-ui.js` manages the mobile menu and the current section shared by the header and progress rail.
 - `assets/builds-ui.js` handles mobile selection, deep links, focus, history and recovery. It restores the original Talos article from the document when returning to the full archive.
 - `assets/htmx.min.js` - vendored HTMX runtime; its license is retained in `assets/htmx.LICENSE`.
-- `partials/nav/` - path-specific mobile navigation states.
+- Both pages render a native `details` menu before scripts load. It stays in the page flow so keyboard users can reach the next link. When the script takes over, it preserves the selected section. Back and Forward close the menu.
+- Builds binds the mobile chooser before a delayed tracker can hold up `DOMContentLoaded`. Skip to content cancels pending selections. When returning to portrait, the article reached by scrolling takes precedence over an older project hash.
 - `partials/builds/` - progressively enhanced case-study fragments; the complete static archive remains in `builds/index.html` for no-JavaScript and recovery paths.
 
 ## Product and design context
@@ -34,7 +35,13 @@ Live at [www.stevennaviaux.com](https://www.stevennaviaux.com/).
 
 All pages load the self-hosted Umami tracker with search-parameter and hash collection disabled. Query strings cannot leak visitor-supplied values into analytics, and section jumps or build-detail swaps do not inflate pageviews. Declarative click events cover profile destinations, Builds entry and selection, field notes, build receipts, and contact entry points. `assets/contact-form.js` records only controlled lifecycle properties for form start and submit outcome; names, email addresses, messages, raw errors, response bodies, and endpoint URLs are never sent to analytics.
 
-The primary funnel is:
+Home and Builds set `data-performance="true"` on the [Umami tracker](https://docs.umami.is/docs/performance). The 404 page retains basic pageview tracking. After deployment, check Umami’s Performance report for the two paths and segment by device. Include sample sizes with any 75th percentiles. LCP, CLS and INP availability depends on browser support and whether a visit includes an interaction.
+
+The pinned tracker sends one performance report after about ten seconds or earlier on page hide. Interactions after that report can be missing from INP. Check the share of visits with an INP sample before drawing conclusions. A missing value does not indicate zero latency.
+
+If someone starts typing before the tracker loads, the form retries the event once at page load. Only controlled event properties wait in memory. A blocked tracker never delays form submission.
+
+The primary funnel follows these events.
 
 1. `builds-open`, `field-note-open`, or `build-receipt-open` establishes evidence engagement.
 2. `contact-open` or a LinkedIn `profile-link-click` signals conversation intent.
@@ -81,7 +88,13 @@ The test names refer to the 18 fixes in [PR #12](https://github.com/snaviaux/sna
 | 12, 18 | With JavaScript disabled, the metrics and archive remain readable, inactive controls disappear and the CI article shows the ten-to-seven-minute result. |
 | 16 | The desktop header and progress rail agree at section boundaries. |
 
-The suite also verifies recovery when a mobile build fragment fails to load.
+The suite also checks early taps during script loading, keyboard access without JavaScript, Back with the menu open, skipping a pending article, rotating after scrolling, failed article recovery and visibility of the first invalid field. The same entry point runs three additional groups.
+
+- [Layout stability](tests/vitals.cjs) delays the navigation script on Home and Builds at 412 and 1350 pixels. The header and main content may move by at most one pixel. Mobile headers must stay within 64 pixels. Chromium measures cumulative layout shift against a 0.10 budget. Browsers without LayoutShift support still check geometry.
+- [Motion tests](tests/motion.cjs) count canvas redraws on desktop and mobile. They check the 2× resolution cap, offscreen suspension, reduced motion changes, manual pause, the drill marker through resizing and the recovery message during cooldown.
+- [Analytics tests](tests/vitals.cjs) load the pinned tracker and trigger pagehide. They check intercepted performance payloads for the right site, positive LCP, FCP and duration, and exclusion of private URL values. A separate case delays the tracker until after two form edits and expects exactly one start event without field values.
+
+These browser checks cover specific regressions. Real-user Core Web Vitals require field samples.
 
 With Playwright available to Node and both browser engines installed, run the following from the worktree.
 
@@ -101,13 +114,19 @@ npm install --prefix "$qa_dir" playwright@1.61.1
 export NODE_PATH="$qa_dir/node_modules"
 ```
 
-`CHECK_ASSETS=1` allows browser GET requests for Google Fonts and the published Umami script. Omit it for offline development with fallback fonts. The offline run skips tracker verification. CI requires the asset check and fails if it is disabled.
+`CHECK_ASSETS=1` allows browser GET requests for Google Fonts and the published Umami script. Omit it for offline development with fallback fonts. The offline run skips tests that require the published tracker. CI requires the asset check and fails if it is disabled.
 
 On December 13, 2026, all 11 original groups passed locally in both Chromium and WebKit with external assets enabled. The checks covered desktop, tablet and emulated mobile viewports, including rotation, keyboard navigation, disabled JavaScript, failed article loads and simulated contact responses. This run verified script loading. It did not verify a production rollout, message delivery or event ingestion.
 
 The first 19 expanded cases passed in each engine locally on December 13 with zero skips. The OpenClaw rotation test reproduced a reduced-motion layout shift on the original build page in Chromium. Setting the reduced-motion transition duration to zero kept the heading on screen.
 
 The first hosted run exposed a WebKit timing issue. A fast article swap could focus the new heading before native hash navigation cleared that focus. Initial mobile deep links now wait for page load before focusing, and user input cancels pending focus. Rotation tests wait for the layout switch before counting articles. Check both browser jobs on the pull request before relying on the workflow as a merge check.
+
+On December 14, 2026, the local checkout passed 30 regression cases and both checkout smoke journeys in each engine with Node 24 and external assets enabled. Header height stayed at 63px through delayed script loading on both pages at 320, 390 and 412px. The tracker tests intercepted performance requests. Hosted CI, deployment and production ingestion require separate verification for this revision.
+
+Later on December 14, the ten follow-up fixes added eleven regression cases. The first combined run caught an immediate return to portrait restoring Talos. The archive now records the current article in the same frame as the jump. The final local run passed 41 regression cases and two checkout smoke journeys in each browser with no skips. An additional rapid rotation check passed 21 round trips per engine. These checks used emulated mobile viewports, intercepted analytics and simulated sends.
+
+For release evidence, match the pull request head to its [Portfolio checks run](https://github.com/snaviaux/snaviaux.github.io/actions/workflows/portfolio.yml). After merge, use the run for the merge commit on `master` to verify the Pages deployment and both live browser jobs.
 
 ### Tracker maintenance
 
@@ -123,9 +142,9 @@ GitHub Pages publishes the repository root from `master`. Merging to `master` tr
 
 ### After deployment
 
-On a push to `master` or a manual run on `master`, [the deployment check](tests/wait-for-pages.sh) waits for a successful `github-pages` deployment of the workflow's exact commit. It retries while published HTML, scripts, styles, navigation and build fragments, or social cards differ from the checkout. Failed, missing, inactive or stale deployments fail this job and prevent the live tests from running. The regression jobs run independently.
+On a push to `master` or a manual run on `master`, [the deployment check](tests/wait-for-pages.sh) waits for a successful `github-pages` deployment of the workflow's exact commit. It retries while published HTML, scripts, styles, build fragments or social cards differ from the checkout. Failed, missing, inactive or stale deployments fail this job and prevent the live tests from running. The regression jobs run independently.
 
-[Live smoke tests](tests/smoke.cjs) exercise both 1440 × 900 desktop and 390 × 844 touch emulation in each browser. They follow the home → Builds → Life Hub → Request a walkthrough path, check both social cards, simulate a successful form request and its analytics event, and recover from a real HTTP 404. To rerun against the public site using the dependencies above, run both commands.
+[Live smoke tests](tests/smoke.cjs) exercise both 1440 × 900 desktop and 390 × 844 touch emulation in each browser. They follow the home → Builds → Life Hub → Request a walkthrough path, check both social cards and the performance tracking flag, simulate a successful form request and its analytics event, and recover from a real HTTP 404. To rerun against the public site using the dependencies above, run both commands.
 
 ```bash
 BROWSER=chromium SMOKE_TARGET=live node --test tests/smoke.cjs

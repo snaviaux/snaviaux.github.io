@@ -18,6 +18,12 @@
 
   const track = (name, data) => {
     try {
+      // The form can be interactive before the deferred tracker loads. Queue
+      // only the event name and controlled properties, never the form contents.
+      if (!window.umami?.track && document.readyState !== "complete") {
+        window.addEventListener("load", () => track(name, data), { once: true });
+        return;
+      }
       const pending = window.umami?.track?.(name, data);
       if (pending && typeof pending.catch === "function") pending.catch(() => {});
     } catch (error) {
@@ -41,6 +47,14 @@
   if (!isConfigured) {
     setStatus("The form is temporarily offline. Reach me on LinkedIn instead.", "pending", false);
   }
+
+  // WebKit can focus a field behind the sticky header without scrolling it.
+  // Validation fires once per invalid control. Only reveal the first one.
+  form.addEventListener("invalid", (event) => {
+    if (event.target === form.querySelector(":invalid")) {
+      event.target.scrollIntoView({ block: "nearest", behavior: "instant" });
+    }
+  }, true);
 
   form.addEventListener("input", (event) => {
     if (event.target.closest(".honeypot")) return;

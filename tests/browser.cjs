@@ -11,7 +11,7 @@ let browser;
 before(async () => { browser = await playwright[process.env.BROWSER || "chromium"].launch(); });
 after(async () => { await browser?.close(); });
 
-async function open(t, path, width, height, { live = false, ...options } = {}) {
+async function newPage(t, width, height, { live = false, ...options } = {}) {
   const external = live || process.env.CHECK_ASSETS === "1";
   const page = await browser.newPage({
     viewport: { width, height }, reducedMotion: "reduce", ...options, serviceWorkers: "block",
@@ -41,6 +41,11 @@ async function open(t, path, width, height, { live = false, ...options } = {}) {
         ["fonts.googleapis.com", "fonts.gstatic.com"].includes(url.hostname))) return route.continue();
     return route.abort();
   });
+  return page;
+}
+
+async function open(t, path, width, height, options) {
+  const page = await newPage(t, width, height, options);
   const response = await page.goto(origin + path);
   assert.equal(response.status(), 200, response.url());
   await page.evaluate(() => document.fonts.ready);
@@ -66,4 +71,4 @@ async function inView(page, selector) {
   });
 }
 
-module.exports = { open, inView, origin, cors, tracker };
+module.exports = { newPage, open, inView, origin, cors, tracker };
