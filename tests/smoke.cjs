@@ -14,6 +14,7 @@ async function checkPage(page, card) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     "Horizontal overflow on " + page.url());
   if (card) {
+    assert.equal(await page.locator("script[data-website-id]").getAttribute("data-performance"), "true");
     const url = await page.locator('meta[property="og:image"]').getAttribute("content");
     assert.equal(url, origin + "/assets/og-" + card + ".png");
     const size = await page.evaluate(async (src) => {

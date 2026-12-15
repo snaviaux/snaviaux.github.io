@@ -23,8 +23,8 @@
     <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap">
-    <link rel="stylesheet" href="/assets/ux-fixes.css?v=20261213">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..900&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=optional">
+    <link rel="stylesheet" href="/assets/ux-fixes.css?v=20261214-2">
     <style>
       :root {
         --ink: #12141a;
@@ -85,7 +85,7 @@
       }
       .spine-node i {
         width: 12px; height: 12px; border-radius: 50%;
-        background: var(--paper); border: 2px solid var(--line-strong);
+        background: var(--paper); border: 2px solid var(--control-edge);
         transition: background 0.3s, border-color 0.3s; flex: 0 0 auto;
       }
       .spine-node span {
@@ -108,13 +108,14 @@
       /* chaos drill + toast */
       .chaos {
         font-family: var(--mono); font-size: 12.5px; font-weight: 600;
-        border: 1px dashed var(--line-strong); border-radius: 7px;
+        border: 1px dashed var(--control-edge); border-radius: 7px;
         background: transparent; color: var(--muted);
         padding: 9px 12px; cursor: pointer; text-align: left;
         transition: color 0.2s, border-color 0.2s;
       }
       .chaos:hover:not(:disabled) { color: var(--forest); border-color: var(--forest); }
-      .chaos:disabled { cursor: wait; color: #c0392b; border-color: #c0392b; }
+      .chaos:disabled { cursor: wait; }
+      .status-row.down ~ .chaos:disabled { color: #c0392b; border-color: #c0392b; }
       .status-row.down .dot { background: #c0392b; animation-duration: 0.6s; }
       .status-row.down b { color: #c0392b; }
       .toast {
@@ -127,7 +128,15 @@
       }
       .toast.show { opacity: 1; transform: none; }
       .toast b { color: #8fd4b4; }
-      .hint { font-family: var(--mono); font-size: 12px; color: var(--muted); margin: 16px 0 0; opacity: 0.8; }
+      .hint { font-family: var(--mono); color: var(--muted); margin: 10px 0 0; }
+      #motionToggle {
+        min-height: 44px; margin-right: 6px; padding: 0;
+        font: inherit; font-weight: 600; color: var(--forest); background: none;
+        border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer;
+      }
+      .motion-paused :is(.city-halo, .arc, .dot) { animation: none; }
+      .motion-paused .button { transform: none !important; }
+      .motion-paused .hint span { display: none; }
 
       header.site {
         position: sticky; top: 0; z-index: 50;
@@ -400,9 +409,11 @@
       .lead-form label { display: grid; gap: 6px; font-size: 14px; font-weight: 750; }
       .lead-form label.full { grid-column: 1 / -1; }
       .lead-form input, .lead-form select, .lead-form textarea {
-        border: 1px solid var(--line-strong); border-radius: 7px;
+        border: 1px solid var(--control-edge); border-radius: 7px;
         padding: 10px 12px; font: inherit; background: #ffffff; color: var(--ink);
         width: 100%; min-width: 0;
+        /* Leave room for the sticky header and the field's label on validation. */
+        scroll-margin-top: 120px;
       }
       .lead-form label { min-width: 0; }
       .lead-form textarea { resize: vertical; }
@@ -444,9 +455,8 @@
         .city-halo, .arc, .dot { animation: none; }
       }
     </style>
-    <script src="/assets/htmx.min.js" defer></script>
-    <script src="/assets/site-ui.js?v=20261213" defer></script>
-    <script src="assets/contact-form.js?v=20261213" defer></script>
+    <script src="/assets/site-ui.js?v=20261214-2" defer></script>
+    <script src="assets/contact-form.js?v=20261214" defer></script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -480,7 +490,7 @@
         ]
       }
     </script>
-    <script defer src="https://umami.naviauxlab.com/script.js" data-website-id="bd5ea328-8098-4c85-b3f9-f597d5456130" data-domains="www.stevennaviaux.com" data-exclude-search="true" data-exclude-hash="true" integrity="sha384-+H+S8+IXyIdeFwBwUTznPUVuSEJt013iJV58K+BGWyDH6mYOXHjf8vcN8xS+4Atg" crossorigin="anonymous"></script>
+    <script defer src="https://umami.naviauxlab.com/script.js" data-website-id="bd5ea328-8098-4c85-b3f9-f597d5456130" data-domains="www.stevennaviaux.com" data-exclude-search="true" data-exclude-hash="true" data-performance="true" integrity="sha384-+H+S8+IXyIdeFwBwUTznPUVuSEJt013iJV58K+BGWyDH6mYOXHjf8vcN8xS+4Atg" crossorigin="anonymous"></script>
 </head>
   <body class="portfolio-page">
     <a class="skip-link" href="#top">Skip to content</a>
@@ -506,21 +516,20 @@
         <a href="#writing" data-nav-target="writing">Field notes</a>
         <a href="#contact" data-nav-target="contact" data-umami-event="contact-open" data-umami-event-location="home-header">Contact</a>
       </nav>
-      <div class="mobile-nav" id="mobile-nav-slot" data-close-url="/partials/nav/home-closed.html">
-        <button
-          class="mobile-nav-toggle"
-          id="mobile-nav-toggle"
-          type="button"
-          aria-label="Open navigation"
-          aria-expanded="false"
-          hx-get="/partials/nav/home-open.html"
-          hx-target="#mobile-nav-slot"
-          hx-swap="outerHTML"
-        >
-          <span>Menu</span>
-          <span class="mobile-nav-current" data-nav-current>Start</span>
-        </button>
-      </div>
+      <details class="mobile-nav" id="mobile-nav-slot">
+        <summary class="mobile-nav-toggle" id="mobile-nav-toggle">
+          <span class="menu-label">Menu</span><span class="close-label">Close</span>
+          <span class="mobile-nav-current" data-nav-current></span>
+        </summary>
+        <nav class="mobile-nav-panel" id="mobile-nav-panel" aria-label="Sections">
+          <a href="#signal" data-nav-target="signal">Signal</a>
+          <a href="#lab" data-nav-target="lab">Lab</a>
+          <a href="/builds/" data-umami-event="builds-open" data-umami-event-location="home-mobile-nav">Builds</a>
+          <a href="#patterns" data-nav-target="patterns">Failure modes</a>
+          <a href="#writing" data-nav-target="writing">Field notes</a>
+          <a href="#contact" data-nav-target="contact" data-umami-event="contact-open" data-umami-event-location="home-mobile-nav">Contact</a>
+        </nav>
+      </details>
     </header>
 
     <main id="top">
@@ -539,11 +548,12 @@
               <a class="button" href="https://steven.naviauxlab.com/" data-umami-event="profile-link-click" data-umami-event-destination="naviauxlab" data-umami-event-location="home-hero">NaviauxLab</a>
             </div>
             <p class="hint" hidden>
-              <span class="hint-fine">the background is live. move your cursor, click near a node</span>
-              <span class="hint-coarse">the background is live. tap near a node</span>
+              <button type="button" id="motionToggle">Pause animation</button>
+              <span class="hint-fine">Move your cursor or click near a node.</span>
+              <span class="hint-coarse">Tap near a node.</span>
             </p>
           </div>
-          <div class="statusboard" aria-label="Lab status board">
+          <div class="statusboard" role="group" aria-label="Lab status board">
             <header><span>lab / status</span><span id="clock"></span></header>
             <div class="status-row" id="clusterRow"><span><span class="dot"></span>cluster</span><b id="clusterState">nominal</b></div>
             <div class="status-row"><span><span class="dot"></span>agents</span><b>12+ running</b></div>
@@ -807,14 +817,16 @@
       (function () {
         try {
         document.documentElement.classList.add("js");
-        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const dpr = devicePixelRatio || 1;
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+        let paused = false;
+        const motionEnabled = () => !paused && !reducedMotion.matches;
+        const dpr = Math.min(devicePixelRatio || 1, 2);
         const hasIO = "IntersectionObserver" in window;
-        const bootBase = performance.now() + (reduced ? 0 : 160);
+        const bootBase = performance.now() + (motionEnabled() ? 160 : 0);
 
         // scroll reveals
         const revealEls = document.querySelectorAll(".reveal, .reveal-stagger");
-        if (reduced || !hasIO) {
+        if (!motionEnabled() || !hasIO) {
           revealEls.forEach((el) => el.classList.add("visible"));
         } else {
           const observer = new IntersectionObserver((entries) => {
@@ -856,7 +868,7 @@
           if (d === 0) s = s.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
           el.textContent = (el.dataset.prefix || "") + s + (el.dataset.suffix || "");
         };
-        if (reduced || !hasIO) {
+        if (!motionEnabled() || !hasIO) {
           counters.forEach((el) => fmtCount(el, +el.dataset.count));
         } else {
           const cObs = new IntersectionObserver((entries) => {
@@ -865,7 +877,7 @@
               cObs.unobserve(entry.target);
               const el = entry.target, target = +el.dataset.count, t0 = performance.now(), dur = 1400;
               (function run(nw) {
-                const p = Math.min(1, (nw - t0) / dur);
+                const p = motionEnabled() ? Math.min(1, (nw - t0) / dur) : 1;
                 fmtCount(el, target * (1 - Math.pow(1 - p, 3)));
                 if (p < 1) requestAnimationFrame(run);
               })(t0);
@@ -875,9 +887,10 @@
         }
 
         // magnetic buttons
-        if (!reduced && matchMedia("(pointer: fine)").matches) {
+        if (matchMedia("(pointer: fine)").matches) {
           document.querySelectorAll(".button").forEach((b) => {
             b.addEventListener("mousemove", (e) => {
+              if (!motionEnabled()) return;
               const r = b.getBoundingClientRect();
               const mx = e.clientX - r.left - r.width / 2;
               const my = e.clientY - r.top - r.height / 2;
@@ -902,6 +915,9 @@
         const mouse = { x: -9999, y: -9999 };
         let incident = -1;
         let incidentStart = 0;
+        let frameId = null;
+        let inView = !hasIO;
+        let nextPulse = bootBase + 3000;
 
         function seedRandom(seed) {
           return function () { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
@@ -911,7 +927,9 @@
           W = canvas.width = canvas.offsetWidth * dpr;
           H = canvas.height = canvas.offsetHeight * dpr;
           const rand = seedRandom(42);
-          const count = Math.min(LABELS.length, Math.max(16, Math.floor((W / dpr) / 68)));
+          // Node indices always follow LABELS. Keep the active node even if the
+          // smaller viewport would normally drop it from the graph.
+          const count = Math.min(LABELS.length, Math.max(16, incident + 1, Math.floor((W / dpr) / 68)));
           nodes = Array.from({ length: count }, (_, i) => ({
             x: rand() * W, y: rand() * H,
             vx: (rand() - 0.5) * 0.12 * dpr,
@@ -932,7 +950,6 @@
           adjacency = nodes.map(() => []);
           edges.forEach((e, idx) => { adjacency[e.a].push({ edge: idx, to: e.b }); adjacency[e.b].push({ edge: idx, to: e.a }); });
           pulses = [];
-          incident = -1; // any active drill's node index is stale after a rebuild
         }
 
         function px(n) { return { x: n.x + n.dx, y: n.y + n.dy }; }
@@ -978,6 +995,10 @@
         }
 
         function frame(now) {
+          if (now >= nextPulse) {
+            ambient();
+            nextPulse = now + 900;
+          }
           ctx.clearRect(0, 0, W, H);
           const ink = "rgba(24, 32, 31,";
           nodes.forEach((n) => {
@@ -1030,7 +1051,8 @@
             }
             const ld = Math.hypot(p.x - mouse.x, p.y - mouse.y);
             const reach = 190 * dpr;
-            if (na > 0.95 && (i === incident || ld < reach)) {
+            // Let the drill button and alert paint before rasterizing the incident label.
+            if (na > 0.95 && (i === incident ? now - incidentStart > 100 : ld < reach)) {
               const alpha = i === incident ? 0.95 : (1 - ld / reach) * 0.85;
               ctx.font = "600 " + (11 * dpr) + "px 'JetBrains Mono', monospace";
               ctx.fillStyle = i === incident ? "rgba(192, 57, 43, " + alpha + ")" : "rgba(88, 97, 111, " + alpha + ")";
@@ -1046,19 +1068,20 @@
             ctx.beginPath(); ctx.arc(x, y, 3 * dpr, 0, Math.PI * 2); ctx.fill();
             p.t += p.speed;
           });
-          requestAnimationFrame(frame);
+          frameId = requestAnimationFrame(frame);
         }
 
         // cursor + click interaction
         const hero = document.querySelector(".hero");
-        hero.addEventListener("mousemove", (e) => {
+        hero.addEventListener("pointermove", (e) => {
+          if (e.pointerType === "touch" || !motionEnabled()) return;
           const r = canvas.getBoundingClientRect();
           mouse.x = (e.clientX - r.left) * dpr;
           mouse.y = (e.clientY - r.top) * dpr;
         });
         hero.addEventListener("mouseleave", () => { mouse.x = -9999; mouse.y = -9999; });
         hero.addEventListener("click", (e) => {
-          if (reduced) return;
+          if (!motionEnabled()) return;
           if (e.target.closest("a, button, input, select, textarea")) return;
           const r = canvas.getBoundingClientRect();
           const cx = (e.clientX - r.left) * dpr, cy = (e.clientY - r.top) * dpr;
@@ -1097,7 +1120,8 @@
               clusterRow.classList.remove("down");
               clusterState.textContent = "nominal";
               lastIncident.textContent = "just now";
-              if (!reduced && healed >= 0 && healed < nodes.length) cascade(healed);
+              chaosBtn.textContent = "▸ recovered · cooling down";
+              if (frameId !== null && healed >= 0 && healed < nodes.length) cascade(healed);
               toast("<b>resolved</b> " + downLabel + " recovered · postmortem filed · MTTR 4.6s");
             } finally {
               setTimeout(() => { chaosBtn.disabled = false; chaosBtn.textContent = "▸ run a failure drill"; }, 2200);
@@ -1105,16 +1129,50 @@
           }, 4600);
         });
 
-        build();
-        addEventListener("resize", () => { build(); if (reduced) drawStatic(); });
-        if (!reduced) {
-          setTimeout(() => setInterval(ambient, 900), 3000);
-          requestAnimationFrame(frame);
-        } else {
-          drawStatic();
+        // One frame loop owns both movement and ambient pulses. Stop it completely
+        // while hidden, including when the user leaves the hero for another section.
+        function syncAnimation() {
+          if (motionEnabled() && inView && !document.hidden) {
+            if (frameId === null) frameId = requestAnimationFrame(frame);
+          } else if (frameId !== null) {
+            cancelAnimationFrame(frameId);
+            frameId = null;
+          }
         }
+
+        const motionToggle = document.getElementById("motionToggle");
+        function updateMotion() {
+          document.documentElement.classList.toggle("motion-paused", paused);
+          motionToggle.textContent = paused ? "Resume animation" : "Pause animation";
+          document.querySelector(".hint").hidden = reducedMotion.matches;
+          if (!motionEnabled()) {
+            mouse.x = mouse.y = -9999;
+            document.querySelectorAll(".button").forEach((button) => { button.style.transform = ""; });
+            drawStatic();
+          }
+          syncAnimation();
+        }
+
+        build();
+        motionToggle.addEventListener("click", () => {
+          paused = !paused;
+          updateMotion();
+        });
+        reducedMotion.addEventListener("change", updateMotion);
+        document.addEventListener("visibilitychange", syncAnimation);
+        if (hasIO) {
+          new IntersectionObserver(([entry]) => {
+            inView = entry.isIntersecting;
+            syncAnimation();
+          }).observe(canvas);
+        }
+        new ResizeObserver(() => {
+          if (W === Math.floor(canvas.offsetWidth * dpr) && H === Math.floor(canvas.offsetHeight * dpr)) return;
+          build();
+          if (!motionEnabled()) drawStatic();
+        }).observe(canvas);
         chaosBtn.hidden = false;
-        document.querySelector(".hint").hidden = reduced;
+        updateMotion();
         } catch (err) {
           // if anything above failed, fall back to a fully visible static page
           document.documentElement.classList.remove("js");

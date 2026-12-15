@@ -82,7 +82,11 @@
     // A fragment can arrive mid-rotation while the index above it is still reflowing.
     // Use the next layout, unless focus has already moved to another destination.
     requestAnimationFrame(() => {
-      if (document.activeElement === heading) target.scrollIntoView({ behavior, block: "start" });
+      if (document.activeElement !== heading) return;
+      target.scrollIntoView({ behavior, block: "start" });
+      // A second rotation can precede the next scroll event. Record the
+      // article in the same frame as the jump to the full archive.
+      if (!enhanced()) updateDesktopLocation();
     });
   }
 
@@ -108,8 +112,18 @@
     }
 
     const hash = window.location.hash.slice(1);
-    const destination = slugs.includes(hash) ? hash : document.body.dataset.activeBuild;
+    const current = document.body.dataset.activeBuild;
+    let destination = slugs.includes(hash) ? hash : current;
     if (mobile.matches) {
+      // On first load the hash identifies a deep link. After a desktop scroll
+      // the visible article can differ. Rotation should not add a history step.
+      if (slugs.includes(current) && slugs.includes(hash) && current !== hash) {
+        destination = current;
+        window.history.replaceState({ build: current }, "", "#" + current);
+      }
+      // Deferred scripts can hold DOMContentLoaded and HTMX's automatic binding.
+      // Bind the chooser before intercepting its native links.
+      window.htmx.process(document.querySelector(".hero"));
       root.classList.add("builds-enhanced");
       if (slugs.includes(destination) && destination !== selectedBuild) {
         loadBuild(destination, { focus: true });
@@ -166,6 +180,8 @@
   }
 
   document.addEventListener("click", (event) => {
+    // The skip link may already be the current hash, so popstate alone is insufficient.
+    if (event.target.closest(".skip-link")) invalidateActiveBuildRequest();
     const directChoice = event.target.closest("[data-build-slug][hx-get]");
     if (directChoice && enhanced()) event.preventDefault();
 
@@ -253,7 +269,10 @@
     if (!enhanced()) return;
     const hashBuild = window.location.hash.slice(1);
     // In-page targets such as the skip link do not choose a different article.
-    if (hashBuild && !slugs.includes(hashBuild)) return;
+    if (hashBuild && !slugs.includes(hashBuild)) {
+      invalidateActiveBuildRequest();
+      return;
+    }
     const nextBuild = hashBuild || "talos";
     if (nextBuild !== selectedBuild) {
       loadBuild(nextBuild, { history: "none", focus: false });

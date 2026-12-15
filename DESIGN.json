@@ -10,6 +10,7 @@
       "clean-sheet": { "role": "neutral", "displayName": "Clean Sheet", "canonical": "#ffffff", "tonalRamp": ["#242424", "#454545", "#686868", "#8f8f8f", "#b5b5b5", "#d5d5d5", "#eeeeee", "#ffffff"] },
       "drafting-line": { "role": "neutral", "displayName": "Drafting Line", "canonical": "#d9d3c8", "tonalRamp": ["#26231f", "#49443d", "#6d665c", "#928a7f", "#b6afa5", "#d9d3c8", "#e9e6e0", "#f7f5f2"] },
       "hardware-edge": { "role": "neutral", "displayName": "Hardware Edge", "canonical": "#b9afa1", "tonalRamp": ["#25211d", "#473f37", "#695f54", "#8d8173", "#b9afa1", "#d2cbc2", "#e5e1dc", "#f5f3f0"] },
+      "control-edge": { "role": "neutral", "displayName": "Control Edge", "canonical": "#8f8579", "tonalRamp": ["#25211d", "#473f37", "#695f54", "#8f8579", "#b9afa1", "#d2cbc2", "#e5e1dc", "#f5f3f0"] },
       "signal-forest": { "role": "primary", "displayName": "Signal Forest", "canonical": "#285b48", "tonalRamp": ["#0c1f18", "#153527", "#204b39", "#2b624b", "#4c806b", "#7ca493", "#b5cbbf", "#e7f0eb"] },
       "rack-charcoal": { "role": "primary", "displayName": "Rack Charcoal", "canonical": "#18201f", "tonalRamp": ["#0e1212", "#18201f", "#2d3735", "#47524f", "#68736f", "#929b97", "#c3c8c6", "#eef0ef"] },
       "warm-band": { "role": "neutral", "displayName": "Warm Band", "canonical": "#efece4", "tonalRamp": ["#282620", "#4b473e", "#706a5e", "#958e80", "#bbb4a8", "#d9d4cb", "#efece4", "#faf9f7"] },
@@ -74,7 +75,7 @@
       "refersTo": "input",
       "description": "A clear labeled field with a strong keyboard state.",
       "html": "<label class=\"ds-field\"><span>Email</span><input type=\"email\" autocomplete=\"email\"></label>",
-      "css": ".ds-field { display:grid; gap:6px; color:var(--ink, #12141a); font:750 14px/1.4 Inter, sans-serif; } .ds-field input { width:100%; padding:10px 12px; border:1px solid var(--line-strong, #b9afa1); border-radius:7px; background:#fff; color:var(--ink, #12141a); font:400 16px/1.55 Inter, sans-serif; } .ds-field input:focus-visible { outline:3px solid var(--forest, #285b48); outline-offset:3px; }"
+      "css": ".ds-field { display:grid; gap:6px; color:var(--ink, #12141a); font:750 14px/1.4 Inter, sans-serif; } .ds-field input { width:100%; padding:10px 12px; border:1px solid var(--control-edge, #8f8579); border-radius:7px; background:#fff; color:var(--ink, #12141a); font:400 16px/1.55 Inter, sans-serif; } .ds-field input:focus-visible { outline:3px solid var(--forest, #285b48); outline-offset:3px; }"
     },
     {
       "name": "Evidence Chip",
@@ -87,8 +88,8 @@
       "name": "Mobile Navigation Toggle",
       "kind": "nav",
       "description": "A touch-safe inline navigation control with current-location context.",
-      "html": "<button class=\"ds-nav-toggle\" type=\"button\"><span>Menu</span><small>Builds</small></button>",
-      "css": ".ds-nav-toggle { min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 12px; border:1px solid var(--line-strong, #b9afa1); border-radius:8px; background:var(--paper, #f6f4ef); color:var(--ink, #12141a); font:700 14px/1 'JetBrains Mono', monospace; } .ds-nav-toggle small { color:var(--forest, #285b48); font-size:11px; } .ds-nav-toggle:focus-visible { outline:3px solid var(--forest, #285b48); outline-offset:3px; }"
+      "html": "<details><summary class=\"ds-nav-toggle\"><span>Menu</span><small>Builds</small></summary><nav><a href=\"#talos\">Talos</a></nav></details>",
+      "css": ".ds-nav-toggle { min-width:44px; min-height:44px; display:inline-flex; align-items:center; justify-content:center; gap:8px; padding:8px 12px; border:1px solid var(--control-edge, #8f8579); border-radius:8px; background:var(--paper, #f6f4ef); color:var(--ink, #12141a); font:700 14px/1 'JetBrains Mono', monospace; } .ds-nav-toggle small { color:var(--forest, #285b48); font-size:11px; } .ds-nav-toggle:focus-visible { outline:3px solid var(--forest, #285b48); outline-offset:3px; }"
     }
   ],
   "narrative": {

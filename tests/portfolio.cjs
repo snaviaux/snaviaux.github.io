@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const { test } = require("node:test");
-const { open, inView, origin, cors, tracker } = require("./browser.cjs");
+const { newPage, open, inView, origin, cors, tracker } = require("./browser.cjs");
 
 test("#1 Contact stays clickable across the progress rail and on touch screens", async (t) => {
   const p = await open(t, "/", 1280, 900);
@@ -118,6 +118,7 @@ for (const [slug, reducedMotion = "reduce"] of [
     await resize(p, 844, 390);
     await p.waitForSelector("html:not(.builds-enhanced)");
     await inView(p, slug === "talos" ? "#selected-build-title:focus" : `#${slug} h2:focus`);
+    assert.equal(await p.locator("body").getAttribute("data-active-build"), slug);
     assert.equal(new URL(p.url()).hash, "#" + slug);
     assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
     assert.equal(await p.locator("#build-detail").getAttribute("data-build"), "talos");
@@ -131,6 +132,67 @@ for (const [slug, reducedMotion = "reduce"] of [
     assert.equal(await p.locator(".build-detail h2:visible").count(), 1);
   });
 }
+
+test("First project tap works while the tracker is still loading", async (t) => {
+  const p = await newPage(t, 390, 844, { isMobile: true, hasTouch: true });
+  const hold = Promise.withResolvers();
+  await p.route(tracker + "/script.js", async (route) => {
+    await hold.promise;
+    await route.abort();
+  });
+  const requests = watchBuildRequests(p);
+  try {
+    await p.goto(origin + "/builds/", { waitUntil: "commit" });
+    await p.waitForSelector("html.builds-enhanced");
+    await p.locator('.build-index a[href="#life-hub"]').tap();
+    await inView(p, '[data-selected-build="life-hub"] h2:focus');
+    assert.equal(await p.evaluate(() => document.readyState), "interactive");
+  } finally {
+    hold.resolve();
+  }
+  await p.waitForLoadState("load");
+  assert.equal(new URL(p.url()).hash, "#life-hub");
+  await p.locator('.build-index a[href="#brain"]').tap();
+  await inView(p, '[data-selected-build="brain"] h2:focus');
+  assert.deepEqual(requests, ["life-hub", "brain"].map((slug) => origin + "/partials/builds/" + slug + ".html"));
+});
+
+test("Skip to content supersedes a slow project response", async (t) => {
+  const p = await open(t, "/builds/", 390, 844, { hasTouch: true });
+  const hold = Promise.withResolvers();
+  await p.route("**/partials/builds/brain.html", async (route) => {
+    await hold.promise;
+    await route.fallback();
+  });
+  await p.evaluate(() => document.addEventListener("htmx:afterRequest", () => { window.requestDone = true; }, { once: true }));
+  try {
+    await p.locator('.build-index a[href="#brain"]').press("Enter");
+    await p.waitForSelector('#build-detail[aria-busy="true"]');
+    await p.locator(".skip-link").press("Enter");
+    await p.waitForURL("**/#main");
+  } finally {
+    hold.resolve();
+  }
+  await p.waitForFunction(() => window.requestDone);
+  await inView(p, "#builds-title");
+  assert.equal(new URL(p.url()).hash, "#main");
+  assert.equal(await p.locator("#build-detail").getAttribute("data-build"), "talos");
+  assert.equal(await p.locator("#build-detail").getAttribute("aria-busy"), "false");
+});
+
+test("Returning to portrait keeps the article reached by scrolling in landscape", async (t) => {
+  const p = await open(t, "/builds/#brain", 390, 844, { hasTouch: true });
+  await inView(p, '[data-selected-build="brain"] h2:focus');
+  await resize(p, 844, 390);
+  await inView(p, "#brain h2:focus");
+  await p.locator("#life-hub").evaluate((el) => el.scrollIntoView());
+  await p.waitForSelector('body[data-active-build="life-hub"]');
+  const historyLength = await p.evaluate(() => history.length);
+  await resize(p, 390, 844);
+  await inView(p, '[data-selected-build="life-hub"] h2:focus');
+  assert.equal(new URL(p.url()).hash, "#life-hub");
+  assert.equal(await p.evaluate(() => history.length), historyLength);
+});
 
 test("#15 Skip navigation preserves the selected article", async (t) => {
   const p = await open(t, "/builds/#brain", 390, 844, { hasTouch: true });
@@ -159,15 +221,62 @@ test("#10 Talos title clears the tablet header", async (t) => {
   await inView(p, "#selected-build-title");
 });
 
+test("A delayed menu script respects a section chosen before it starts", async (t) => {
+  const p = await newPage(t, 390, 844, { isMobile: true, hasTouch: true });
+  const hold = Promise.withResolvers();
+  await p.route(origin + "/assets/site-ui.js*", async (route) => {
+    await hold.promise;
+    await route.fallback();
+  });
+  try {
+    await p.goto(origin + "/", { waitUntil: "commit" });
+    await p.locator("#mobile-nav-toggle").tap();
+    await p.locator('#mobile-nav-panel a[href="#signal"]').tap();
+    await p.waitForURL("**/#signal", { waitUntil: "commit" });
+    await inView(p, "#signal h2");
+  } finally {
+    hold.resolve();
+  }
+  await p.waitForLoadState("load");
+  assert.ok(await p.locator("#mobile-nav-panel").isHidden());
+  await inView(p, "#signal h2");
+});
+
+test("Without JavaScript, tabbing out of the menu exposes the focused card", async (t) => {
+  const p = await open(t, "/builds/", 680, 600, { isMobile: true, hasTouch: true, javaScriptEnabled: false });
+  await p.locator("#mobile-nav-toggle").press("Enter");
+  const tab = process.platform === "darwin" && process.env.BROWSER === "webkit" ? "Alt+Tab" : "Tab";
+  await p.locator("#mobile-nav-panel a").last().press(tab);
+  const card = p.locator('.build-index a[href="#talos"]:focus');
+  assert.ok(await card.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+  }));
+});
+
+for (const [path, hash] of [["/", "#signal"], ["/builds/", "#brain"]]) {
+  test("Back closes a reopened menu on " + path, async (t) => {
+    const p = await open(t, path, 390, 844, { isMobile: true, hasTouch: true });
+    const toggle = p.locator("#mobile-nav-toggle");
+    await toggle.tap();
+    await p.locator('#mobile-nav-panel a[href="' + hash + '"]').tap();
+    await p.waitForURL("**/" + hash);
+    await toggle.tap();
+    await p.waitForSelector("#mobile-nav-panel");
+    await p.goBack();
+    await p.waitForURL(origin + path);
+    assert.ok(await p.locator("#mobile-nav-panel").isHidden());
+  });
+}
+
 test("#9 Escape restores toggle focus and Tab closes the menu before opening a build", async (t) => {
   const p = await open(t, "/builds/", 390, 844);
   const toggle = p.locator("#mobile-nav-toggle");
   await toggle.press("Enter");
   await p.waitForSelector("#mobile-nav-panel");
   await p.locator("#mobile-nav-panel a").first().press("Escape");
-  await p.waitForSelector("#mobile-nav-panel", { state: "detached" });
-  // HTMX binds the new toggle's click handler as the closing swap settles.
-  await p.waitForSelector("#mobile-nav-slot:not(.htmx-added) #mobile-nav-toggle:focus");
+  await p.waitForSelector("#mobile-nav-panel", { state: "hidden" });
+  await p.waitForSelector("#mobile-nav-toggle:focus");
   await toggle.press("Enter");
   // On macOS, WebKit uses Option+Tab to include links in keyboard navigation.
   const tabLinks = process.platform === "darwin" && process.env.BROWSER === "webkit" ? "Alt+Tab" : "Tab";
@@ -199,7 +308,15 @@ for (const width of [390, 1440]) {
     assert.equal(await p.locator("#chaosBtn:visible, .hint:visible").count(), 0);
     assert.doesNotMatch(await p.locator("body").innerText(), /calculating|--:--/);
     assert.match(await p.locator('a[href*="shipping-fast"] strong:visible').innerText(), /10-Minute CI Run to 7 Minutes/);
-    await p.goto(origin + "/builds/#talos");
+    if (width === 390) {
+      await p.locator("#mobile-nav-toggle").click();
+      await p.locator('#mobile-nav-panel a[href="/builds/"]').click();
+      await p.waitForURL(origin + "/builds/");
+      await p.locator("#mobile-nav-toggle").click();
+      await p.locator('#mobile-nav-panel a[href="#talos"]').click();
+    } else {
+      await p.goto(origin + "/builds/#talos");
+    }
     await inView(p, "#selected-build-title");
     assert.equal(await p.locator(".build-detail h2:visible").count(), 4);
   });
@@ -224,6 +341,7 @@ for (const width of [390, 1440]) {
     await message.fill("   ");
     await send.click();
     assert.ok(await name.evaluate((el) => el.matches(":invalid:focus")));
+    await inView(p, ".lead-form label:has(input[name=name]:focus)");
     await name.fill("QA");
     await send.click();
     assert.ok(await message.evaluate((el) => el.matches(":invalid:focus")));
@@ -259,6 +377,17 @@ for (const width of [390, 1440]) {
 }
 
 // CI must never silently fall back to the offline suite.
+test("Contact validation keeps the first invalid field and label below the header", async (t) => {
+  const p = await open(t, "/#contact", 390, 844, { isMobile: true, hasTouch: true });
+  const send = p.locator(".lead-form button[type=submit]");
+  for (const [width, height] of [[390, 844], [844, 390]]) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await send.tap();
+    await inView(p, ".lead-form label:has(input[name=name]:focus:invalid)");
+  }
+});
+
 test("#4 Umami accepts the pinned script, strips queries and hashes, and sends the right events", {
   skip: !process.env.CI && process.env.CHECK_ASSETS !== "1",
 }, async (t) => {
@@ -266,7 +395,8 @@ test("#4 Umami accepts the pinned script, strips queries and hashes, and sends t
   const p = await open(t, "/", 1440, 900);
   async function capture(action, path, name) {
     const [request] = await Promise.all([
-      p.waitForRequest((r) => r.url() === tracker + "/api/send" && r.method() === "POST"),
+      p.waitForRequest((r) => r.url() === tracker + "/api/send" && r.method() === "POST" &&
+        r.postDataJSON().type === "event"),
       action(),
     ]);
     const { payload } = request.postDataJSON();
@@ -290,3 +420,7 @@ test("#4 Umami accepts the pinned script, strips queries and hashes, and sends t
   const data = await capture(() => p.locator('.hero-copy a[href="#contact"]').click(), "/", "contact-open");
   assert.equal(data.location, "home-hero");
 });
+
+// The same entry point runs locally and on every pull request.
+require("./vitals.cjs");
+require("./motion.cjs");
